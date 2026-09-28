@@ -83,7 +83,7 @@ export function SkynetShell({ children, title, eyebrow }: { children: ReactNode;
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border/80 bg-[#0d101b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-xl lg:hidden">
         {navItems.slice(0, 5).map((item) => <NavLink key={item.href} item={item} mobile />)}
-        <Link href="/settings" data-testid="link-nav-settings-mobile" className={`flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[10px] ${location === '/settings' ? 'text-primary' : 'text-muted-foreground'}`}><Settings className="size-[18px]" /><span>Ещё</span></Link>
+        <Link href="/more" data-testid="link-nav-more-mobile" className={`flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[10px] ${location === '/more' ? 'text-primary' : 'text-muted-foreground'}`}><Settings className="size-[18px]" /><span>Ещё</span></Link>
       </nav>
     </div>
   );

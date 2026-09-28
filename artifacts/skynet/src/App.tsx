@@ -10,9 +10,10 @@ import {
   useLocation,
 } from 'wouter';
 import { SkynetShell } from '@/components/skynet-shell';
-import { AgentsPage, ChatPage, FilesPage, MemoryPage, ModelsPage, SettingsPage, ToolsPage } from '@/pages/skynet-pages';
+import { AgentsPage, ChatPage, FilesPage, HelpPage, LogsPage, MemoryPage, ModelsPage, MorePage, SettingsPage, SystemPage, ToolsPage } from '@/pages/skynet-pages';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { Link } from 'wouter';
+import { SkynetStateProvider } from '@/state/skynet-state';
 
 const queryClient = new QueryClient();
 
@@ -40,6 +41,10 @@ function AppFrame() {
     '/memory': ['Память', 'Контур памяти'],
     '/tools': ['Инструменты', 'Панель действий'],
     '/settings': ['Настройки', 'Системный контур'],
+    '/more': ['Ещё', 'Системный контур'],
+    '/logs': ['Логи', 'Системный контур'],
+    '/system': ['О системе', 'Системный контур'],
+    '/help': ['Помощь', 'Системный контур'],
   };
   const [title, eyebrow] = titles[location] || ['SKYNET', 'Личный интеллект'];
   return <SkynetShell title={title} eyebrow={eyebrow}>
@@ -51,6 +56,10 @@ function AppFrame() {
       <Route path="/memory"><MemoryPage /></Route>
       <Route path="/tools"><ToolsPage /></Route>
       <Route path="/settings"><SettingsPage /></Route>
+      <Route path="/more"><MorePage /></Route>
+      <Route path="/logs"><LogsPage /></Route>
+      <Route path="/system"><SystemPage /></Route>
+      <Route path="/help"><HelpPage /></Route>
       <Route component={NotFound} />
     </Switch>
   </SkynetShell>;
@@ -64,10 +73,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
+        <SkynetStateProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </SkynetStateProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

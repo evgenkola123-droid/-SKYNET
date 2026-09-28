@@ -1,12 +1,9 @@
-import type { ChatMessage } from '@/data/skynet';
+import type { ChatMessage, SkynetModel } from '@/data/skynet';
+import type { ModelProvider } from '@/services/model-provider';
 
-export type AIModel = { id: string; name: string; provider: string };
-
-const mockModels: AIModel[] = [
-  { id: 'gpt-4o', name: 'GPT-4o', provider: 'OpenAI' },
-  { id: 'claude-3-7', name: 'Claude 3.7 Sonnet', provider: 'Anthropic' },
-  { id: 'gemini-2', name: 'Gemini 2.0 Flash', provider: 'Google' },
-  { id: 'grok-3', name: 'Grok 3', provider: 'xAI' },
+const mockModels: SkynetModel[] = [
+  { id: 'auto', name: 'Auto', provider: 'SKYNET Router', type: 'Маршрутизатор', status: 'Доступна', context: 'Динамический' },
+  { id: 'demo', name: 'Demo Model', provider: 'SKYNET Demo', type: 'Демонстрационная', status: 'Локальная', context: '128K токенов' },
 ];
 
 const replies = [
@@ -15,8 +12,8 @@ const replies = [
   'Принято. Я сохранил направление разговора и готов продолжить, когда добавится новый сигнал.',
 ];
 
-export const mockAIProvider = {
-  getModels: async (): Promise<AIModel[]> => {
+export const mockAIProvider: ModelProvider = {
+  getModels: async (): Promise<SkynetModel[]> => {
     await new Promise((resolve) => setTimeout(resolve, 220));
     return mockModels;
   },
@@ -25,11 +22,11 @@ export const mockAIProvider = {
     return {
       id: `assistant-${Date.now()}`,
       role: 'assistant',
-      text: `${replies[messages.length % replies.length]} Режим «${mode}», модель ${model}.`,
+      text: `${replies[messages.length % replies.length]} Режим «${mode}», модель «${model}».`,
       time: 'сейчас',
     };
   },
-  streamMessage: async function* (messages: ChatMessage[], model: string, mode: string) {
+  streamMessage: async function* (messages: ChatMessage[], model: string, mode: string): AsyncGenerator<ChatMessage> {
     const response = await mockAIProvider.sendMessage(messages, model, mode);
     const words = response.text.split(' ');
     let text = '';
