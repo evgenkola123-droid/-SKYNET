@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "SKYNET"
+description = "Русскоязычная премиальная AI-платформа-прототип с единым чатом, агентами, моделями, файлами, памятью, инструментами и настройками на мок-данных."
+version = "1.0.0"
+id = "artifacts/skynet"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18339
+
+[services.development]
+run = "pnpm --filter @workspace/skynet run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/skynet", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/skynet/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18339"
+BASE_PATH = "/"
