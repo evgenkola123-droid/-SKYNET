@@ -8,7 +8,6 @@ import { Link } from 'wouter';
 import { SectionIntro } from '@/components/skynet-shell';
 import { agents, initialFiles, models, type ChatMessage, type MemoryEntry } from '@/data/skynet';
 import { chatService } from '@/services/chat-service';
-import { mockAIProvider } from '@/services/mock-ai';
 import { useSkynetState } from '@/state/skynet-state';
 
 const panel = 'rounded-2xl border border-border/75 bg-card/75';
@@ -30,7 +29,7 @@ export function ChatPage() {
   const [availableModels, setAvailableModels] = useState(models);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { void mockAIProvider.getModels().then(setAvailableModels); }, []);
+  useEffect(() => { void chatService.getModels().then(setAvailableModels); }, []);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [activeConversation.messages, isSending]);
 
   const send = async () => {
