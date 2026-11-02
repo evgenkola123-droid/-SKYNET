@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { AuthGate } from '@/components/auth-gate';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -73,12 +74,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SkynetStateProvider>
+        <AuthGate><SkynetStateProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
             <Router />
           </WouterRouter>
           <Toaster />
-        </SkynetStateProvider>
+        </SkynetStateProvider></AuthGate>
       </TooltipProvider>
     </QueryClientProvider>
   );

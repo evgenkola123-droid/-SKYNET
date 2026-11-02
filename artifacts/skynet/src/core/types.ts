@@ -59,6 +59,9 @@ export type CoreRequestContext = {
   availableAgents: CoreAgent[];
   availableTools: CoreTool[];
   timestamp: string;
+  selectedAgent?: string;
+  signal?: AbortSignal;
+  fileContext?: string;
 };
 
 export type ModelRoute = {
@@ -84,6 +87,7 @@ export type CoreTraceEntry = {
 
 export type BuiltContext = {
   text: string;
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   estimatedTokens: number;
   truncated: boolean;
 };

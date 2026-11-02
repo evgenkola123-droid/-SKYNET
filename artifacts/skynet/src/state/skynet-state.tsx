@@ -1,95 +1,35 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { initialConversations, initialFiles, initialMemory, type ChatMessage, type Conversation, type MemoryEntry } from '@/data/skynet';
-
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import type { WorkspaceState, SkynetModel } from '@/data/skynet';
+import { api } from '@/services/api';
+export type AppState = WorkspaceState & { models: SkynetModel[]; providerConfigured: boolean };
 type SkynetState = {
-  conversations: Conversation[];
-  activeConversationId: string;
-  activeConversation: Conversation;
-  model: string;
-  mode: string;
-  files: typeof initialFiles;
-  memory: MemoryEntry[];
-  setModel: (model: string) => void;
-  setMode: (mode: string) => void;
-  selectConversation: (id: string) => void;
-  createConversation: () => string;
-  addMessage: (conversationId: string, message: ChatMessage) => void;
-  updateMessage: (conversationId: string, message: ChatMessage) => void;
-  addFile: (file: (typeof initialFiles)[number]) => void;
-  removeFile: (id: string) => void;
-  addMemory: (entry: MemoryEntry) => void;
-  removeMemory: (id: string) => void;
+  data: AppState; setData: Dispatch<SetStateAction<AppState | undefined>>;
+  activeConversationId: string; selectConversation: (id: string) => void;
+  createConversation: () => Promise<string>; reload: () => Promise<void>;
+  mutate: (path: string, method: string, body?: unknown) => Promise<void>;
+  model: string; setModel: (value: string) => void; mode: string; setMode: (value: string) => void;
+  agent: string; setAgent: (value: string) => void; busy: boolean; setBusy: (value: boolean) => void;
 };
-
-const SkynetStateContext = createContext<SkynetState | null>(null);
-let conversationSequence = 0;
-
+const Context = createContext<SkynetState | null>(null);
 export function SkynetStateProvider({ children }: { children: ReactNode }) {
-  const [conversations, setConversations] = useState(initialConversations);
-  const [activeConversationId, setActiveConversationId] = useState(initialConversations[0].id);
+  const [data, setData] = useState<AppState>();
+  const [activeConversationId, selectConversation] = useState('');
   const [model, setModel] = useState('Auto');
   const [mode, setMode] = useState('Обычный');
-  const [files, setFiles] = useState(initialFiles);
-  const [memory, setMemory] = useState(initialMemory);
-
-  const activeConversation = conversations.find((conversation) => conversation.id === activeConversationId) ?? conversations[0];
-
-  const value = useMemo<SkynetState>(() => ({
-    conversations,
-    activeConversationId,
-    activeConversation,
-    model,
-    mode,
-    files,
-    memory,
-    setModel,
-    setMode,
-    selectConversation: (id) => setActiveConversationId(id),
-    createConversation: () => {
-      conversationSequence += 1;
-      const id = `conversation-${Date.now()}-${conversationSequence}`;
-      const next: Conversation = {
-        id,
-        title: 'Без названия',
-        createdAt: 'Только что',
-        updatedAt: 'только что',
-        lastMessage: 'Пока сообщений нет',
-        messages: [],
-      };
-      setConversations((current) => [next, ...current]);
-      setActiveConversationId(id);
-      return id;
-    },
-    addMessage: (conversationId, message) => {
-      setConversations((current) => current.map((conversation) => {
-        if (conversation.id !== conversationId) return conversation;
-        const messages = [...conversation.messages, message];
-        return {
-          ...conversation,
-          updatedAt: message.time,
-          lastMessage: message.text || 'Обработка сообщения…',
-          messages,
-        };
-      }));
-    },
-    updateMessage: (conversationId, message) => {
-      setConversations((current) => current.map((conversation) => {
-        if (conversation.id !== conversationId) return conversation;
-        const messages = conversation.messages.map((item) => item.id === message.id ? message : item);
-        return { ...conversation, updatedAt: message.time, lastMessage: message.text || 'Обработка сообщения…', messages };
-      }));
-    },
-    addFile: (file) => setFiles((current) => [file, ...current]),
-    removeFile: (id) => setFiles((current) => current.filter((file) => file.id !== id)),
-    addMemory: (entry) => setMemory((current) => [entry, ...current]),
-    removeMemory: (id) => setMemory((current) => current.filter((entry) => entry.id !== id)),
-  }), [activeConversation, activeConversationId, conversations, files, memory, mode, model]);
-
-  return <SkynetStateContext.Provider value={value}>{children}</SkynetStateContext.Provider>;
+  const [agent, setAgent] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const reload = useCallback(async () => {
+    const next = await api<AppState>('/state'); setData(next);
+    selectConversation(current => next.conversations.some(c => c.id === current) ? current : next.conversations[0]?.id || ''); setError('');
+  }, []);
+  useEffect(() => { void api<AppState>('/state').then(next => { setData(next); setModel(next.settings.model); selectConversation(next.conversations[0]?.id || ''); }).catch(e => setError(e.message)); }, []);
+  const createConversation = useCallback(async () => { const { id } = await api<{ id: string }>('/conversations', { method: 'POST' }); await reload(); selectConversation(id); return id; }, [reload]);
+  const mutate = useCallback(async (path: string, method: string, body?: unknown) => {
+    await api(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); await reload();
+  }, [reload]);
+  const value = useMemo(() => data ? { data, setData, activeConversationId, selectConversation, createConversation, reload, mutate, model, setModel, mode, setMode, agent, setAgent, busy, setBusy } : null, [data, activeConversationId, createConversation, reload, mutate, model, mode, agent, busy]);
+  if (!value) return <div className="grid min-h-dvh place-items-center p-6"><div><p>{error || 'Загрузка рабочего пространства…'}</p>{error && <button className="mt-4 text-primary" onClick={() => void reload().catch(e => setError(e.message))}>Повторить</button>}</div></div>;
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-
-export function useSkynetState() {
-  const state = useContext(SkynetStateContext);
-  if (!state) throw new Error('useSkynetState must be used inside SkynetStateProvider');
-  return state;
-}
+export function useSkynetState() { const context = useContext(Context); if (!context) throw new Error('Рабочее пространство не загружено.'); return context; }

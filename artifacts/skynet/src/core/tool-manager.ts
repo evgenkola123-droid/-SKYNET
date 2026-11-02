@@ -77,14 +77,14 @@ export const defaultTools: CoreTool[] = [
   }),
   createTool({
     id: 'time',
-    name: 'Локальное время',
+    name: 'Время в Москве',
     description: 'Возвращает текущее локальное время приложения.',
     category: 'Система',
     enabled: true,
     execute() {
       return {
         toolId: 'time',
-        output: new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date()),
+        output: new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Moscow' }).format(new Date()),
         success: true,
       };
     },

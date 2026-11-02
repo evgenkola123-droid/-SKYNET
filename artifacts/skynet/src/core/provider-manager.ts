@@ -72,8 +72,8 @@ export class ProviderManager {
     this.providers.set(provider.name, provider);
   }
 
-  active(name = 'DemoProvider') {
-    return this.providers.get(name) ?? null;
+  active(name?: string) {
+    return name ? this.providers.get(name) ?? null : this.providers.values().next().value ?? null;
   }
 
   async getModels() {

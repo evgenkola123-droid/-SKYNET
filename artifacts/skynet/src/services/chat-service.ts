@@ -1,49 +1,23 @@
-import type { ChatMessage } from '@/data/skynet';
-import { agents, models, type MemoryEntry } from '@/data/skynet';
-import { SkynetCore } from '@/core/skynet-core';
-import type { CoreMemoryEntry, CoreTraceEntry } from '@/core/types';
-import { providerManager } from '@/core/provider-manager';
-import { toolManager } from '@/core/tool-manager';
-
-type StreamOptions = {
-  conversationId?: string;
-  relevantMemory?: CoreMemoryEntry[] | MemoryEntry[];
-  requestId?: string;
-  onTrace?: (entry: CoreTraceEntry) => void;
-};
-
-const core = new SkynetCore({
-  models,
-  toolManager,
-});
-
+import { eventData } from '@/core/event-stream';
+import type { ChatMessage, SkynetModel } from '@/data/skynet';
+import { api } from './api';
+export type ChatEvent =
+  | { type: 'start'; user: ChatMessage; answerId: string; requestId: string }
+  | { type: 'delta'; text: string }
+  | { type: 'error'; error: string }
+  | { type: 'done'; message: ChatMessage };
 export const chatService = {
-  getModels() {
-    return providerManager.getModels();
-  },
-  async *streamResponse(messages: ChatMessage[], model: string, mode: string, options: StreamOptions = {}): AsyncGenerator<ChatMessage> {
-    const requestId = options.requestId ?? `request-${Date.now()}`;
-    const userMessage = [...messages].reverse().find((message) => message.role === 'user')?.text ?? '';
-    const request = {
-      requestId,
-      conversationId: options.conversationId ?? 'conversation-active',
-      userMessage,
-      selectedModel: model,
-      selectedMode: mode,
-      conversationHistory: messages,
-      relevantMemory: options.relevantMemory ?? [],
-      availableAgents: agents,
-      availableTools: toolManager.list(),
-      timestamp: new Date().toISOString(),
-    };
-
-    for await (const chunk of core.stream(request, options.onTrace)) {
-      yield {
-        id: `assistant-${requestId}`,
-        role: 'assistant',
-        text: chunk.text,
-        time: 'сейчас',
-      };
+  getModels() { return api<SkynetModel[]>('/models'); },
+  async *streamResponse(input: { conversationId: string; text: string; model: string; mode: string; agent: string; fileIds: string[] }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+    const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) window.dispatchEvent(new Event('skynet:logout'));
+      throw new Error(data.error || 'Не удалось отправить сообщение.');
     }
+    if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) throw new Error('Сервер вернул неверный формат ответа.');
+    let done = false;
+    for await (const data of eventData(response.body)) { const event = JSON.parse(data) as ChatEvent; if (event.type === 'done') done = true; yield event; }
+    if (!done) throw new Error('Соединение прервано. Обновите разговор перед повторной отправкой.');
   },
 };

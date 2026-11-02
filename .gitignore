@@ -47,3 +47,10 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Deployment secrets and runtime data
+.env
+.env.*
+!.env.example
+data/
+.test-build/

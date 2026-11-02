@@ -22,8 +22,8 @@ export const modelRouter: ModelRouter = {
   },
   route(model, mode, taskType, available = [demoModel]) {
     const selected = model === 'Auto'
-      ? available.find((item) => item.name === 'Demo Model') ?? demoModel
-      : available.find((item) => item.name === model) ?? demoModel;
+      ? available.find((item) => item.id !== 'auto') ?? demoModel
+      : available.find((item) => item.name === model || item.id === model) ?? demoModel;
     const reason = model === 'Auto'
       ? `Auto выбрала ${selected.name} для режима «${mode}» и задачи «${taskType}».`
       : `Выбрана модель ${selected.name} для задачи «${taskType}».`;

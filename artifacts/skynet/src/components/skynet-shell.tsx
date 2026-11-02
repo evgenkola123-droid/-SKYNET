@@ -1,4 +1,6 @@
 import { type ReactNode } from 'react';
+import { useSkynetState } from '@/state/skynet-state';
+import { api } from '@/services/api';
 import { Link, useLocation } from 'wouter';
 import {
   Bot, BrainCircuit, Boxes, FileStack, MessageSquare,
@@ -47,6 +49,7 @@ function NavLink({ item, mobile = false }: { item: NavItem; mobile?: boolean }) 
 }
 
 export function SkynetShell({ children, title, eyebrow }: { children: ReactNode; title: string; eyebrow?: string }) {
+  const { data } = useSkynetState();
   const [location] = useLocation();
   return (
     <div className="subtle-grid min-h-[100dvh] bg-background">
@@ -58,12 +61,12 @@ export function SkynetShell({ children, title, eyebrow }: { children: ReactNode;
         </nav>
         <div className="mt-auto space-y-3">
           <div className="rounded-2xl border border-primary/15 bg-primary/[.045] p-3.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-primary"><Radio className="size-3.5" /> Система активна</div>
-            <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground"><span>Прототип</span><span className="font-mono text-foreground/80">v0.4.2</span></div>
+            <div className="flex items-center gap-2 text-xs font-medium text-primary"><Radio className="size-3.5" /> {data.providerConfigured ? 'Z.ai настроен' : 'Нужен ключ Z.ai'}</div>
+            <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground"><span>Личный помощник</span><span className="font-mono text-foreground/80">v0.5.0</span></div>
           </div>
           <div className="flex items-center gap-3 border-t border-border/70 px-2 pt-4">
-            <div className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-primary/80 to-accent/80 text-xs font-bold text-[#101321]">АИ</div>
-            <div className="min-w-0"><p className="truncate text-xs font-medium">Алексей Иванов</p><p className="truncate text-[10px] text-muted-foreground">Личный контур</p></div>
+            <div className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-primary/80 to-accent/80 text-xs font-bold text-[#101321]">Я</div>
+            <div className="min-w-0"><p className="truncate text-xs font-medium">{data.settings.name}</p><p className="truncate text-[10px] text-muted-foreground">Личный контур</p></div>
           </div>
         </div>
       </aside>
@@ -75,8 +78,8 @@ export function SkynetShell({ children, title, eyebrow }: { children: ReactNode;
             <div className="min-w-0"><p className="truncate text-[10px] font-semibold uppercase tracking-[.19em] text-primary/80">{eyebrow || 'SKYNET / workspace'}</p><h1 className="truncate font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">{title}</h1></div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden items-center gap-2 rounded-lg border border-border/70 bg-secondary/50 px-2.5 py-1.5 text-[11px] text-muted-foreground sm:flex"><Command className="size-3" /><span>Быстрый поиск</span><kbd className="rounded border border-border bg-background px-1 font-mono text-[9px]">⌘ K</kbd></div>
-            <div className="grid size-8 place-items-center rounded-full border border-border/70 bg-secondary text-[11px] font-semibold text-primary">АИ</div>
+            <button onClick={() => void api('/logout', { method: 'POST' }).then(() => window.dispatchEvent(new Event('skynet:logout')))} className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">Выйти</button>
+            <div className="grid size-8 place-items-center rounded-full border border-border/70 bg-secondary text-[11px] font-semibold text-primary">Я</div>
           </div>
         </header>
         <main className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-7 sm:pt-8 lg:pb-10">{children}</main>
