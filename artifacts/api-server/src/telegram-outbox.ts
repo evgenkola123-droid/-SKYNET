@@ -22,6 +22,11 @@ export async function processTelegramOutbox(
     const chunks = splitTelegramText(item.text);
     for (let i = item.next_chunk; i < chunks.length; i++) {
       if (signal?.aborted) break;
+      // Recheck the current binding before every chunk, including after
+      // another worker or account owner changes the link.
+      const link = await db.telegramLink(userId);
+      const current = await db.telegramOutbox(userId, messageId);
+      if (link?.chat_id !== item.chat_id || current?.status !== 'sending') break;
       const result = await sendTelegramText(botToken, item.chat_id, chunks[i], transport, signal);
       if (!result.ok) break;
       delivered++;
