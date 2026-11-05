@@ -91,3 +91,17 @@ test('Telegram sender resolution is private and update replay is rejected', asyn
   await db.unlinkTelegram(alice);
   assert.equal(await db.telegramOwner('987', '654'), undefined);
 });
+
+test('Telegram inbound queue persists messages only for verified sender and rejects replay', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-inbox-alice', PASSWORD);
+  const bob = await register(db, 'telegram-inbox-bob', PASSWORD);
+  const token = await db.issueTelegramPairing(alice);
+  assert.equal(await db.consumeTelegramPairing(token, '555', '777'), true);
+  assert.equal(await db.enqueueTelegramInbound(901000, '555', 'wrong', 'hello'), 'unlinked');
+  assert.equal(await db.enqueueTelegramInbound(901000, '555', '777', 'Привет'), 'accepted');
+  assert.equal(await db.enqueueTelegramInbound(901000, '555', '777', 'повтор'), 'duplicate');
+  assert.equal((await db.telegramInbound(alice, 901000))?.message_text, 'Привет');
+  assert.equal((await db.telegramInbound(alice, 901000))?.status, 'pending');
+  assert.equal(await db.telegramInbound(bob, 901000), undefined);
+});
