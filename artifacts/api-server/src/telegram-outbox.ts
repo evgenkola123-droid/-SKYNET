@@ -40,3 +40,30 @@ export async function processTelegramOutbox(
   }
   return { status: 'uncertain', delivered };
 }
+
+/**
+ * Explicit operator-triggered, bounded delivery batch. No background timer.
+ * Never retries uncertain or failed deliveries.
+ */
+export async function processTelegramOutboxBatch(
+  db: Database,
+  botToken: string,
+  transport: TelegramTransport,
+  limit = 10,
+  signal?: AbortSignal,
+): Promise<{ claimed: number; sent: number; uncertain: number }> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Invalid Telegram outbox batch limit');
+  const jobs = await db.pendingTelegramOutbox(limit);
+  let claimed = 0;
+  let sent = 0;
+  let uncertain = 0;
+  for (const job of jobs) {
+    if (signal?.aborted) break;
+    const result = await processTelegramOutbox(db, job.userId, job.messageId, botToken, transport, signal);
+    if (result.status === 'not-claimed') continue;
+    claimed++;
+    if (result.status === 'sent') sent++;
+    else uncertain++;
+  }
+  return { claimed, sent, uncertain };
+}
