@@ -236,7 +236,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
         }, controller.signal);
         if (db && !await db.session(digest(session.token))) controller.abort();
         if (!controller.signal.aborted) {
-          partial = reviewed.draft + '\\n\\nПроверка:\\n' + reviewed.review;
+          partial = reviewed.draft + '\n\nПроверка:\n' + reviewed.review;
           send({ type: 'delta', text: partial });
         }
         } catch (error) {
