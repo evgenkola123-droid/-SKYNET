@@ -74,3 +74,20 @@ test('Telegram outbox can mark ambiguous delivery without unsafe retry', async t
   assert.equal((await db.telegramOutbox(owner, id))?.status, 'uncertain');
   assert.equal(await db.claimTelegramOutbox(owner, id), false);
 });
+
+test('Telegram sender resolution is private and update replay is rejected', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-sender-alice', PASSWORD);
+  const bob = await register(db, 'telegram-sender-bob', PASSWORD);
+  const pairing = await db.issueTelegramPairing(alice);
+  assert.equal(await db.consumeTelegramPairing(pairing, '987', '654'), true);
+  assert.equal(await db.telegramOwner('987', '654'), alice);
+  assert.equal(await db.telegramOwner('987', '987'), undefined);
+  assert.equal(await db.telegramOwner('654', '654'), undefined);
+  assert.notEqual(await db.telegramOwner('987', '654'), bob);
+  assert.equal(await db.acceptTelegramUpdate(900001, '987'), true);
+  assert.equal(await db.acceptTelegramUpdate(900001, '987'), false);
+  assert.equal(await db.acceptTelegramUpdate(-1, '987'), false);
+  await db.unlinkTelegram(alice);
+  assert.equal(await db.telegramOwner('987', '654'), undefined);
+});
