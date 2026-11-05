@@ -137,13 +137,18 @@ export class Database implements WorkspaceBackend {
     `, [userId, hash, now + 600000]);
     return token;
   }
-  async consumeTelegramPairing(token: string, chatId: string, senderId: string, now = Date.now()): Promise<boolean> {
+  async consumeTelegramPairing(token: string, chatId: string, senderId: string, now = Date.now(), updateId?: number): Promise<boolean> {
     if (!/^[A-Za-z0-9_-]{32}$/.test(token) || !/^-?\d{1,20}$/.test(chatId) || !/^\d{1,20}$/.test(senderId)) return false;
     const hash = createHash('sha256').update(token).digest('hex');
     return this.driver.transaction(async sql => {
       const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now]);
       if (!rows.rows.length) return false;
       const userId = rows.rows[0].user_id;
+      if (updateId !== undefined) {
+        if (!Number.isSafeInteger(updateId) || updateId < 0) return false;
+        const seen = await sql.query('INSERT INTO telegram_updates(update_id,chat_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING update_id', [updateId, chatId]);
+        if (!seen.rows.length) return false;
+      }
       const linked = await sql.query(`
         INSERT INTO telegram_links(user_id,chat_id,sender_id) VALUES ($1,$2,$3)
         ON CONFLICT DO NOTHING RETURNING user_id
