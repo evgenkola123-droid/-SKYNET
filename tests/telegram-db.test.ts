@@ -34,3 +34,15 @@ test('PostgreSQL Telegram pairing: issuing a new token invalidates the old one',
   assert.equal(await db.consumeTelegramPairing(first, '200', '200', 1002), false);
   assert.equal(await db.consumeTelegramPairing(second, '200', '200', 1002), true);
 });
+
+test('Telegram pairing update IDs cannot be replayed against a different owner', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-replay-alice', PASSWORD);
+  const bob = await register(db, 'telegram-replay-bob', PASSWORD);
+  const first = await db.issueTelegramPairing(alice);
+  const second = await db.issueTelegramPairing(bob);
+  assert.equal(await db.consumeTelegramPairing(first, '111', '111', Date.now(), 98765), true);
+  assert.equal(await db.consumeTelegramPairing(second, '222', '222', Date.now(), 98765), false);
+  assert.equal(await db.telegramLink(bob), undefined);
+  assert.equal(await db.consumeTelegramPairing(second, '222', '222', Date.now(), 98766), true);
+});
