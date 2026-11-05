@@ -153,3 +153,13 @@ test('Auto routing selects economy and advanced Z.ai models in real HTTP chat fl
   assert.equal((await f.chat(id, 'Проверь безопасность приложения')).at(-1).message.status, 'success');
   assert.deepEqual(selected, ['glm-4.5-flash', 'glm-4.7']);
 });
+
+test('session validation rejects malformed and oversized tokens', async t => {
+  const f = await fixture(t);
+  const auth = createAuth(f.config);
+  assert.equal(auth.authenticated('skynet_session=' + 'x'.repeat(100000) + '.' + 'a'.repeat(64)), false);
+  assert.equal(auth.authenticated('skynet_session=invalid!.signature'), false);
+  assert.equal(auth.authenticated('skynet_session='), false);
+  const login = await f.login();
+  assert.equal(auth.authenticated(login.headers.get('set-cookie')!), true);
+});
