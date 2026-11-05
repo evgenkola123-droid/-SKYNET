@@ -21,7 +21,8 @@ export async function processTelegramInbox(
     claimed++;
     try {
       const answer = await respond(item);
-      await db.completeTelegramInbound(item.userId, item.updateId, answer);
+      const persisted = await db.completeTelegramInbound(item.userId, item.updateId, answer);
+      if (!persisted) throw new Error('Telegram inbound completion rejected');
       completed++;
     } catch {
       // No automatic retry: model calls and delivery may have side effects.
