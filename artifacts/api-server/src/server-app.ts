@@ -76,19 +76,23 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     next();
   });
   app.use(express.json({ limit: '400kb' }));
-  // Only /start pairing is enabled. Other updates fail closed until message
-  // delivery and idempotency are implemented; no model calls are made here.
+  // Webhook only persists authenticated updates. Model processing runs separately.
   app.post('/api/integrations/telegram/webhook', async (req, res) => {
     if (!db || !config.telegramWebhookSecret) return void res.status(503).json({ error: 'Telegram не настроен.' });
     if (!validTelegramWebhookSecret(config.telegramWebhookSecret, req.get('x-telegram-bot-api-secret-token'))) return void res.status(403).json({ error: 'Доступ запрещён.' });
     const update = parseTelegramTextUpdate(req.body);
     if (!update) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
     const match = /^\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
-    if (!match) return void res.status(503).json({ error: 'Обработка сообщений пока не включена.' });
     if (update.chatId !== update.senderId) return void res.status(403).json({ error: 'Неверный отправитель.' });
-    const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId, Date.now(), update.updateId);
-    if (!linked) return void res.status(403).json({ error: 'Код привязки недействителен или истёк.' });
-    res.json({ ok: true });
+    if (match) {
+      const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId, Date.now(), update.updateId);
+      if (!linked) return void res.status(403).json({ error: 'Код привязки недействителен или истёк.' });
+      return void res.json({ ok: true, linked: true });
+    }
+    if (update.text.startsWith('/')) return void res.status(400).json({ error: 'Неизвестная команда Telegram.' });
+    const accepted = await db.enqueueTelegramInbound(update.updateId, update.chatId, update.senderId, update.text);
+    if (accepted === 'unlinked') return void res.status(403).json({ error: 'Telegram не привязан к аккаунту.' });
+    res.json({ ok: true, queued: accepted === 'accepted', duplicate: accepted === 'duplicate' });
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
   app.get('/api/ready', async (_req, res) => { if (db) await db.ready(); res.json({ status: 'ready', storage: db ? 'postgresql' : 'legacy-file' }); });
