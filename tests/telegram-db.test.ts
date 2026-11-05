@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { testDatabase } from './helpers';
+import { register } from '../artifacts/api-server/src/account-auth';
+import { PASSWORD } from './helpers';
+
+test('PostgreSQL Telegram pairing: one-time, expiry, owner isolation and unlink', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-alice', PASSWORD);
+  const bob = await register(db, 'telegram-bob', PASSWORD);
+  const token = await db.issueTelegramPairing(alice, 1000);
+  assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(await db.consumeTelegramPairing('wrong', '100', '200', 1001), false);
+  assert.equal(await db.consumeTelegramPairing(token, '100', '200', 1001), true);
+  assert.equal(await db.consumeTelegramPairing(token, '101', '201', 1002), false);
+  assert.deepEqual(await db.telegramLink(alice), { chat_id: '100', sender_id: '200' });
+  assert.equal(await db.telegramLink(bob), undefined);
+  const other = await db.issueTelegramPairing(bob, 1000);
+  assert.equal(await db.consumeTelegramPairing(other, '100', '999', 1002), false);
+  assert.equal(await db.consumeTelegramPairing(other, '101', '201', 1002), true);
+  const expired = await db.issueTelegramPairing(alice, 1000);
+  assert.equal(await db.consumeTelegramPairing(expired, '102', '202', 601000), false);
+  await db.unlinkTelegram(alice);
+  assert.equal(await db.telegramLink(alice), undefined);
+  assert.deepEqual(await db.telegramLink(bob), { chat_id: '101', sender_id: '201' });
+});
+
+test('PostgreSQL Telegram pairing: issuing a new token invalidates the old one', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-rotation', PASSWORD);
+  const first = await db.issueTelegramPairing(user, 1000);
+  const second = await db.issueTelegramPairing(user, 1001);
+  assert.notEqual(first, second);
+  assert.equal(await db.consumeTelegramPairing(first, '200', '200', 1002), false);
+  assert.equal(await db.consumeTelegramPairing(second, '200', '200', 1002), true);
+});
