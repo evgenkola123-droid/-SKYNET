@@ -26,4 +26,20 @@ export const migrations = [{
       rolled_back boolean NOT NULL DEFAULT false
     );
   `,
+}, {
+  version: 2,
+  sql: `
+    CREATE TABLE telegram_links (
+      user_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      chat_id text NOT NULL UNIQUE,
+      sender_id text NOT NULL,
+      linked_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE telegram_pairing (
+      user_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      expires_at bigint NOT NULL
+    );
+    CREATE INDEX telegram_pairing_expiry ON telegram_pairing(expires_at);
+  `,
 }];
