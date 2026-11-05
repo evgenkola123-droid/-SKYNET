@@ -1,0 +1,23 @@
+import { Database, postgresDriver } from './db/database';
+import { importLegacy, rollbackLegacy } from './db/legacy-migration';
+import { register } from './account-auth';
+
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL required');
+const db = new Database(postgresDriver(process.env.DATABASE_URL));
+try {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === 'migrate') { await db.migrate(); console.log('Schema migrated'); }
+  else if (command === 'create-user') {
+    await db.ready();
+    const id = await register(db, process.env.SKYNET_BOOTSTRAP_USERNAME, process.env.SKYNET_BOOTSTRAP_PASSWORD);
+    console.log(JSON.stringify({ userId: id }));
+  } else if (command === 'import-legacy') {
+    await db.ready();
+    if (!args[0] || !args[1]) throw new Error('import-legacy <file> <owner-id> [--apply]');
+    console.log(JSON.stringify(await importLegacy(db, args[0], args[1], args[2] === '--apply')));
+  } else if (command === 'rollback-legacy') {
+    await db.ready();
+    if (!args[0] || !args[1] || args[2] !== '--apply') throw new Error('rollback-legacy <source-hash> <owner-id> --apply');
+    console.log(await rollbackLegacy(db, args[0], args[1]));
+  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy');
+} finally { await db.close(); }

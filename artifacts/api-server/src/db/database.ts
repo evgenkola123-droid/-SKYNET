@@ -1,0 +1,132 @@
+import { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+import type { WorkspaceState } from '../../../skynet/src/data/skynet';
+import { Store, emptyState } from '../store';
+import { migrations } from './migrations';
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export interface Sql {
+  query(sql: string, values?: unknown[]): Promise<{ rows: any[] }>;
+}
+export interface SqlDriver extends Sql {
+  transaction<T>(fn: (sql: Sql) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+export function postgresDriver(connectionString: string): SqlDriver {
+  const pool = new Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000, statement_timeout: 15000, idle_in_transaction_session_timeout: 20000 });
+  pool.on('error', () => console.error('PostgreSQL pool connection error'));
+  return {
+    query: (sql, values) => pool.query(sql, values),
+    async transaction(fn) {
+      const client = await pool.connect();
+      try { await client.query('BEGIN'); const value = await fn(client); await client.query('COMMIT'); return value; }
+      catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+      finally { client.release(); }
+    },
+    close: () => pool.end(),
+  };
+}
+export type Control = {
+  leases: { conversationId: string; requestId: string; answerId: string; expiresAt: number }[];
+  calls: number[];
+};
+export interface WorkspaceBackend {
+  read(userId: string): Promise<WorkspaceState>;
+  change<T>(userId: string, fn: (state: WorkspaceState, control: Control) => T): Promise<T>;
+}
+export function validateWorkspace(value: unknown): asserts value is WorkspaceState {
+  const s = value as WorkspaceState;
+  if (!s || !Array.isArray(s.conversations) || !Array.isArray(s.memory) || !Array.isArray(s.files) || !Array.isArray(s.logs) ||
+    !s.settings || typeof s.settings.name !== 'string' || typeof s.settings.timezone !== 'string' ||
+    typeof s.settings.model !== 'string' || typeof s.settings.memoryEnabled !== 'boolean') throw new Error('Invalid workspace');
+  const unique = (rows: { id: string }[]) => rows.every(x => typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 100) && new Set(rows.map(x => x.id)).size === rows.length;
+  if (!unique(s.conversations) || !unique(s.memory) || !unique(s.files) ||
+    s.conversations.some(c => typeof c.title !== 'string' || !Array.isArray(c.messages) || !unique(c.messages) || c.messages.some(m => !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || typeof m.time !== 'string')) ||
+    s.memory.some(m => typeof m.text !== 'string' || typeof m.title !== 'string') ||
+    s.files.some(f => typeof f.content !== 'string' || typeof f.name !== 'string')) throw new Error('Invalid workspace data');
+  if (Buffer.byteLength(JSON.stringify(s)) > 25_000_000) throw new HttpError(413, 'Хранилище заполнено. Экспортируйте и удалите старые данные.');
+}
+export class LegacyBackend implements WorkspaceBackend {
+  private control: Control = { leases: [], calls: [] };
+  constructor(public store: Store) {}
+  async read() { return this.store.read(); }
+  async change<T>(_userId: string, fn: (state: WorkspaceState, control: Control) => T) {
+    const control = structuredClone(this.control);
+    let result!: T;
+    this.store.update(state => { result = fn(state, control); validateWorkspace(state); });
+    this.control = control;
+    return result;
+  }
+}
+export class Database implements WorkspaceBackend {
+  constructor(public driver: SqlDriver) {}
+  async migrate() {
+    await this.driver.transaction(async sql => {
+      // Serialize migrations across independent deployment processes.
+      await sql.query('SELECT pg_advisory_xact_lock(72849101)');
+      await sql.query('CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+      const existing = new Set((await sql.query('SELECT version FROM schema_migrations')).rows.map(x => x.version));
+      for (const migration of migrations) if (!existing.has(migration.version)) {
+        await sql.query(migration.sql);
+        await sql.query('INSERT INTO schema_migrations(version) VALUES ($1)', [migration.version]);
+      }
+    });
+  }
+  async ready() {
+    const result = await this.driver.query('SELECT max(version) AS version FROM schema_migrations');
+    if (result.rows[0]?.version !== migrations.at(-1)!.version) throw new Error('Database migrations required');
+  }
+  async read(userId: string) {
+    const { rows } = await this.driver.query('SELECT data FROM workspaces WHERE user_id=$1', [userId]);
+    if (!rows.length) throw new HttpError(404, 'Рабочее пространство не найдено.');
+    validateWorkspace(rows[0].data);
+    return rows[0].data as WorkspaceState;
+  }
+  async change<T>(userId: string, fn: (state: WorkspaceState, control: Control) => T) {
+    return this.driver.transaction(async sql => {
+      const { rows } = await sql.query('SELECT data, control FROM workspaces WHERE user_id=$1 FOR UPDATE', [userId]);
+      if (!rows.length) throw new HttpError(404, 'Рабочее пространство не найдено.');
+      const state = rows[0].data as WorkspaceState;
+      const control = rows[0].control as Control;
+      const result = fn(state, control);
+      validateWorkspace(state);
+      await sql.query('UPDATE workspaces SET data=$2, control=$3, revision=revision+1, updated_at=now() WHERE user_id=$1', [userId, JSON.stringify(state), JSON.stringify(control)]);
+      return result;
+    });
+  }
+  async createAccount(username: string, salt: string, passwordHash: string) {
+    const id = randomUUID();
+    try {
+      await this.driver.transaction(async sql => {
+        await sql.query('INSERT INTO accounts(id,username,salt,password_hash) VALUES ($1,$2,$3,$4)', [id, username, salt, passwordHash]);
+        const state = emptyState(); state.settings.name = username;
+        await sql.query('INSERT INTO workspaces(user_id,data) VALUES ($1,$2)', [id, JSON.stringify(state)]);
+      });
+    } catch (e) { if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'Имя пользователя занято.'); throw e; }
+    return id;
+  }
+  async account(username: string) {
+    return (await this.driver.query('SELECT id,username,salt,password_hash FROM accounts WHERE username=$1', [username])).rows[0] as { id: string; username: string; salt: string; password_hash: string } | undefined;
+  }
+  async rateLimit(key: string, limit: number, windowMs: number) {
+    const now = Date.now();
+    await this.driver.query('DELETE FROM rate_buckets WHERE expires_at < $1', [now]);
+    const result = await this.driver.query(`
+      INSERT INTO rate_buckets(key,hits,expires_at) VALUES ($1,1,$2)
+      ON CONFLICT(key) DO UPDATE SET hits=rate_buckets.hits+1
+      WHERE rate_buckets.hits < $3 RETURNING hits`, [key, now + windowMs, limit]);
+    if (!result.rows.length) throw new HttpError(429, 'Слишком много попыток. Повторите позже.');
+  }
+  async saveSession(tokenHash: string, userId: string, expires: number) {
+    await this.driver.query('DELETE FROM sessions WHERE expires_at < $1', [Date.now()]);
+    await this.driver.query('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES ($1,$2,$3)', [tokenHash, userId, expires]);
+  }
+  async session(tokenHash: string) {
+    const row = (await this.driver.query('SELECT user_id,expires_at FROM sessions WHERE token_hash=$1 AND expires_at>$2', [tokenHash, Date.now()])).rows[0];
+    return row ? { userId: row.user_id as string, expires: Number(row.expires_at) } : undefined;
+  }
+  async revokeSession(tokenHash: string) { await this.driver.query('DELETE FROM sessions WHERE token_hash=$1', [tokenHash]); }
+  async close() { await this.driver.close(); }
+}
