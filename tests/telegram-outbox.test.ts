@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { testDatabase, PASSWORD } from './helpers';
 import { register } from '../artifacts/api-server/src/account-auth';
-import { processTelegramOutbox } from '../artifacts/api-server/src/telegram-outbox';
+import { processTelegramOutbox, processTelegramOutboxBatch } from '../artifacts/api-server/src/telegram-outbox';
 
 const token = '123456:abcdefghijklmnopqrstuvwxyz123456';
 async function fixture(t: Parameters<typeof testDatabase>[0]) {
@@ -55,4 +55,20 @@ test('Telegram outbox worker stops remaining chunks when user unlinks mid-send',
   assert.equal(calls, 1);
   assert.equal(result.status, 'uncertain');
   assert.equal((await db.telegramOutbox(user, id))?.status, 'uncertain');
+});
+
+test('Explicit outbox batch sends pending messages once and does not replay them', async t => {
+  const { db, user } = await fixture(t);
+  await db.queueTelegramReply(user, 'Первый');
+  await db.queueTelegramReply(user, 'Второй');
+  let calls = 0;
+  const transport = async () => {
+    calls++;
+    return new Response(JSON.stringify({ ok: true, result: { message_id: calls } }));
+  };
+  assert.deepEqual(await processTelegramOutboxBatch(db, token, transport), { claimed: 2, sent: 2, uncertain: 0 });
+  assert.deepEqual(await processTelegramOutboxBatch(db, token, transport), { claimed: 0, sent: 0, uncertain: 0 });
+  assert.equal(calls, 2);
+  assert.equal((await db.pendingTelegramOutbox()).length, 0);
+  await assert.rejects(processTelegramOutboxBatch(db, token, transport, 11), /batch limit/);
 });
