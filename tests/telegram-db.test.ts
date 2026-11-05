@@ -170,3 +170,16 @@ test('Stale Telegram sends are quarantined without resending or touching fresh c
   assert.equal(await db.quarantineStaleTelegramSends(300000), 0);
   await assert.rejects(db.quarantineStaleTelegramSends(1000), /Некорректное/);
 });
+
+test('Telegram AI hourly quota blocks the 21st request for the same account', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-ai-quota', PASSWORD);
+  const key = 'telegram-ai:' + user;
+  for (let i = 0; i < 20; i++) await db.rateLimit(key, 20, 3600000);
+  await assert.rejects(db.rateLimit(key, 20, 3600000), (error: unknown) => {
+    assert.equal((error as { status?: number }).status, 429);
+    return true;
+  });
+  const other = await register(db, 'telegram-ai-quota-other', PASSWORD);
+  await db.rateLimit('telegram-ai:' + other, 20, 3600000);
+});
