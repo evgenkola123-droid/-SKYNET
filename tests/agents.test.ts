@@ -63,3 +63,25 @@ test('workflow stops on empty worker result without calling reviewer', async () 
   await assert.rejects(runAgentReview('Задача', worker, reviewer, async () => { calls++; return ''; }), /Рабочий агент/);
   assert.equal(calls, 1);
 });
+
+test('workflow cancellation after worker prevents reviewer execution', async () => {
+  const worker = agents.find(a => a.id === 'coding')!;
+  const reviewer = agents.find(a => a.id === 'reviewer')!;
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(runAgentReview('Задача', worker, reviewer, async () => {
+    calls++;
+    controller.abort();
+    return 'Черновик';
+  }, controller.signal), /отменено/);
+  assert.equal(calls, 1);
+});
+test('workflow cancellation before start invokes no agents', async () => {
+  const worker = agents.find(a => a.id === 'coding')!;
+  const reviewer = agents.find(a => a.id === 'reviewer')!;
+  const controller = new AbortController();
+  controller.abort();
+  let calls = 0;
+  await assert.rejects(runAgentReview('Задача', worker, reviewer, async () => { calls++; return 'Ответ'; }, controller.signal), /отменено/);
+  assert.equal(calls, 0);
+});
