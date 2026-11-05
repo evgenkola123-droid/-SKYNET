@@ -144,15 +144,11 @@ export class Database implements WorkspaceBackend {
       const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now]);
       if (!rows.rows.length) return false;
       const userId = rows.rows[0].user_id;
-      try {
-        await sql.query(`
-          INSERT INTO telegram_links(user_id,chat_id,sender_id) VALUES ($1,$2,$3)
-          ON CONFLICT(user_id) DO UPDATE SET chat_id=EXCLUDED.chat_id,sender_id=EXCLUDED.sender_id,linked_at=now()
-        `, [userId, chatId, senderId]);
-      } catch (error) {
-        if ((error as { code?: string }).code === '23505') return false;
-        throw error;
-      }
+      const linked = await sql.query(`
+        INSERT INTO telegram_links(user_id,chat_id,sender_id) VALUES ($1,$2,$3)
+        ON CONFLICT DO NOTHING RETURNING user_id
+      `, [userId, chatId, senderId]);
+      if (!linked.rows.length) return false;
       await sql.query('DELETE FROM telegram_pairing WHERE user_id=$1', [userId]);
       return true;
     });
