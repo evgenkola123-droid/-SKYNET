@@ -267,6 +267,16 @@ export class Database implements WorkspaceBackend {
     if (!result.rows.length) throw new HttpError(404, 'Telegram не привязан.');
     return id;
   }
+  async pendingTelegramOutbox(limit = 20): Promise<Array<{ userId: string; messageId: string }>> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, 'Некорректный лимит исходящей очереди.');
+    const result = await this.driver.query(`
+      SELECT o.user_id,o.id FROM telegram_outbox o
+      JOIN telegram_links l ON l.user_id=o.user_id AND l.chat_id=o.chat_id
+      WHERE o.status='pending'
+      ORDER BY o.created_at,o.id LIMIT $1
+    `, [limit]);
+    return result.rows.map(row => ({ userId: String(row.user_id), messageId: String(row.id) }));
+  }
   async telegramOutbox(userId: string, id: string) {
     const result = await this.driver.query(
       'SELECT id,chat_id,text,next_chunk,status FROM telegram_outbox WHERE user_id=$1 AND id=$2',
