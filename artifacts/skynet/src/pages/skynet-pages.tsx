@@ -30,6 +30,7 @@ export function ChatPage() {
   const [error, setError] = useState('');
   const [fileIds, setFileIds] = useState<string[]>([]);
   const [showFiles, setShowFiles] = useState(false);
+  const [review, setReview] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -44,12 +45,12 @@ export function ChatPage() {
     try {
       if (!id) id = await createConversation();
       if (abort.signal.aborted) return;
-      for await (const event of chatService.streamResponse({ conversationId: id, text, model, mode, agent, fileIds }, abort.signal)) {
+      for await (const event of chatService.streamResponse({ conversationId: id, text, model, mode, agent, fileIds, review: mode === 'Агент' && !!agent && agent !== 'reviewer' && review }, abort.signal)) {
         if (event.type === 'start') {
           answerId = event.answerId; setDraft('');
           updateMessages(id, messages => [...messages, event.user, { id: answerId, role: 'assistant', text: '', time: new Date().toISOString(), status: 'pending' }]);
         } else if (event.type === 'delta') updateMessages(id, messages => messages.map(m => m.id === answerId ? { ...m, text: event.text } : m));
-        else if (event.type === 'error') setError(event.error);
+        else if (event.type === 'error' || event.type === 'review-error') setError(event.error);
         else if (event.type === 'done') updateMessages(id, messages => messages.map(m => m.id === answerId ? event.message : m));
       }
     } catch (e) {
@@ -87,6 +88,7 @@ export function ChatPage() {
             <select aria-label="Модель" value={model} disabled={busy} onChange={e => setModel(e.target.value)} className={inputClass + ' !w-auto max-w-full'}>{data.models.map(m => <option key={m.id} value={m.id === 'auto' ? 'Auto' : m.id}>{m.name}</option>)}</select>
             <select aria-label="Режим" value={mode} disabled={busy} onChange={e => setMode(e.target.value)} className={inputClass + ' !w-auto'}>{['Обычный', 'Анализ', 'Агент'].map(m => <option key={m}>{m}</option>)}</select>
             {mode === 'Агент' && <select aria-label="Специализация" value={agent} disabled={busy} onChange={e => setAgent(e.target.value)} className={inputClass + ' !w-auto'}><option value="">Автовыбор</option>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
+            {mode === 'Агент' && agent && agent !== 'reviewer' && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" aria-label="Проверить ответ вторым агентом" checked={review} disabled={busy} onChange={e => setReview(e.target.checked)} />Проверка вторым агентом (дополнительный вызов модели)</label>}
             <button type="button" disabled={busy} className={button} onClick={() => setShowFiles(!showFiles)}><Paperclip className="size-4" />Файлы{fileIds.length ? ' (' + fileIds.length + ')' : ''}</button>
           </div>
           {showFiles && <div className="mb-3 space-y-2 rounded-xl border border-border p-3 text-xs">
