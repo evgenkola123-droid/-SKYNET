@@ -1,0 +1,37 @@
+import type { Database } from './db/database';
+import { sendTelegramText, splitTelegramText, type TelegramTransport } from './telegram-delivery';
+
+/**
+ * Explicitly invoked delivery worker; never called automatically on webhook.
+ * An ambiguous send error is parked as uncertain rather than blindly retried.
+ */
+export async function processTelegramOutbox(
+  db: Database,
+  userId: string,
+  messageId: string,
+  botToken: string,
+  transport: TelegramTransport,
+  signal?: AbortSignal,
+): Promise<{ status: 'sent' | 'uncertain' | 'not-claimed'; delivered: number }> {
+  const claimed = await db.claimTelegramOutbox(userId, messageId);
+  if (!claimed) return { status: 'not-claimed', delivered: 0 };
+  let delivered = 0;
+  try {
+    const item = await db.telegramOutbox(userId, messageId);
+    if (!item || item.status !== 'sending') throw new Error('Outbox claim lost');
+    const chunks = splitTelegramText(item.text);
+    for (let i = item.next_chunk; i < chunks.length; i++) {
+      if (signal?.aborted) break;
+      const result = await sendTelegramText(botToken, item.chat_id, chunks[i], transport, signal);
+      if (!result.ok) break;
+      delivered++;
+      const advanced = await db.advanceTelegramOutbox(userId, messageId, i + 1, i === chunks.length - 1);
+      if (!advanced) throw new Error('Outbox progress conflict');
+    }
+    const latest = await db.telegramOutbox(userId, messageId);
+    if (latest?.status === 'sent') return { status: 'sent', delivered };
+  } finally {
+    await db.markTelegramOutboxUncertain(userId, messageId);
+  }
+  return { status: 'uncertain', delivered };
+}
