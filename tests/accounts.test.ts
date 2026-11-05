@@ -130,3 +130,25 @@ test('logout during streaming revokes session and stops subsequent output', asyn
   assert.equal((await a.request('/state')).status, 401);
   const token = a.cookie.split('=')[1]; assert.equal(await db.session(digest(token)), undefined);
 });
+
+test('Telegram pairing API requires authenticated owner, CSRF and configured webhook secret', async t => {
+  const db = await testDatabase(t);
+  const f = await appFixture(t, db);
+  const alice = f.client(); const bob = f.client();
+  assert.equal((await alice.request('/integrations/telegram/link')).status, 401);
+  await alice.register('telegram-api-alice'); await bob.register('telegram-api-bob');
+  await alice.login('telegram-api-alice'); await bob.login('telegram-api-bob');
+  assert.equal((await alice.request('/integrations/telegram/pairing', 'POST')).status, 503);
+  f.config.telegramWebhookSecret = 'telegram-secret-at-least-16-characters';
+  assert.equal((await alice.request('/integrations/telegram/pairing', 'POST', undefined, { 'X-CSRF-Token': 'invalid' })).status, 403);
+  const pairing = await alice.request('/integrations/telegram/pairing', 'POST');
+  assert.equal(pairing.status, 200);
+  const { token, expiresInSeconds } = await pairing.json();
+  assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(expiresInSeconds, 600);
+  assert.deepEqual(await (await bob.request('/integrations/telegram/link')).json(), { linked: false });
+  assert.equal((await alice.request('/integrations/telegram/link')).status, 200);
+  assert.equal((await alice.request('/integrations/telegram/link', 'DELETE')).status, 200);
+  assert.equal(await db.consumeTelegramPairing(token, '123', '123'), false);
+  assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: false });
+});
