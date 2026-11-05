@@ -41,3 +41,18 @@ test('Telegram outbox worker parks failed delivery and never duplicates it autom
   assert.deepEqual(await processTelegramOutbox(db, user, id, token, transport), { status: 'not-claimed', delivered: 0 });
   assert.equal(calls, 2);
 });
+
+test('Telegram outbox worker stops remaining chunks when user unlinks mid-send', async t => {
+  const { db, user } = await fixture(t);
+  const id = await db.queueTelegramReply(user, 'Д'.repeat(9000));
+  let calls = 0;
+  const transport = async () => {
+    calls++;
+    if (calls === 1) await db.unlinkTelegram(user);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: calls } }));
+  };
+  const result = await processTelegramOutbox(db, user, id, token, transport);
+  assert.equal(calls, 1);
+  assert.equal(result.status, 'uncertain');
+  assert.equal((await db.telegramOutbox(user, id))?.status, 'uncertain');
+});
