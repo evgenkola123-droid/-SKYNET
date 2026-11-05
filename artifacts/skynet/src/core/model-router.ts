@@ -28,7 +28,7 @@ export interface ModelRouter {
 
 export const modelRouter: ModelRouter = {
   choose(model, available) {
-    return available.find((item) => item.name === model || item.id === model) ?? available[0];
+    return available.find((item) => item.id !== 'auto' && item.name !== 'Auto' && (item.name === model || item.id === model));
   },
   route(model, mode, taskType, available = [], message = '') {
     const candidates = available.filter(item => item.id !== 'auto' && item.name !== 'Auto');
