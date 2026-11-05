@@ -19,5 +19,19 @@ try {
     await db.ready();
     if (!args[0] || !args[1] || args[2] !== '--apply') throw new Error('rollback-legacy <source-hash> <owner-id> --apply');
     console.log(await rollbackLegacy(db, args[0], args[1]));
-  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy');
+  } else if (command === 'telegram-status') {
+    await db.ready();
+    const pendingIn = await db.pendingTelegramInbound(20);
+    const pendingOut = await db.pendingTelegramOutbox(20);
+    console.log(JSON.stringify({
+      pendingInboundSample: pendingIn.length,
+      pendingOutboundSample: pendingOut.length,
+      sampleLimit: 20,
+      note: 'Counts are bounded samples, not global queue totals. No messages were sent.',
+    }));
+  } else if (command === 'telegram-quarantine') {
+    await db.ready();
+    if (args[0] !== '--apply') throw new Error('telegram-quarantine requires --apply');
+    console.log(JSON.stringify({ quarantined: await db.quarantineStaleTelegramSends() }));
+  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-quarantine --apply');
 } finally { await db.close(); }
