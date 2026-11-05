@@ -165,6 +165,8 @@ export class Database implements WorkspaceBackend {
   async unlinkTelegram(userId: string) {
     await this.driver.transaction(async sql => {
       await sql.query('DELETE FROM telegram_pairing WHERE user_id=$1', [userId]);
+      await sql.query("UPDATE telegram_outbox SET status='failed',updated_at=now() WHERE user_id=$1 AND status='pending'", [userId]);
+      await sql.query("UPDATE telegram_outbox SET status='uncertain',updated_at=now() WHERE user_id=$1 AND status='sending'", [userId]);
       await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
     });
   }
@@ -276,6 +278,7 @@ export class Database implements WorkspaceBackend {
     const result = await this.driver.query(`
       UPDATE telegram_outbox SET status='sending',updated_at=now()
       WHERE user_id=$1 AND id=$2 AND status='pending'
+      AND EXISTS (SELECT 1 FROM telegram_links l WHERE l.user_id=$1 AND l.chat_id=telegram_outbox.chat_id)
       RETURNING id
     `, [userId, id]);
     return result.rows.length === 1;
