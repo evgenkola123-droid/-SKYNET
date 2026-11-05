@@ -152,3 +152,24 @@ test('Telegram pairing API requires authenticated owner, CSRF and configured web
   assert.equal(await db.consumeTelegramPairing(token, '123', '123'), false);
   assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: false });
 });
+
+test('Telegram webhook consumes /start token once without a SKYNET login cookie', async t => {
+  const db = await testDatabase(t);
+  const f = await appFixture(t, db);
+  const alice = f.client();
+  await alice.register('telegram-webhook-owner');
+  await alice.login('telegram-webhook-owner');
+  f.config.telegramWebhookSecret = 'telegram-secret-at-least-16-characters';
+  const pairing = await (await alice.request('/integrations/telegram/pairing', 'POST')).json();
+  const update = (text: string, from = 12345) => ({ update_id: 10, message: { chat: { id: 12345, type: 'private' }, from: { id: from }, text } });
+  const url = f.base + '/integrations/telegram/webhook';
+  const send = (body: unknown, secret = f.config.telegramWebhookSecret) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret }, body: JSON.stringify(body) });
+  assert.equal((await send(update('/start ' + pairing.token), 'wrong-secret')).status, 403);
+  assert.equal((await send(update('/start ' + pairing.token, 999))).status, 403);
+  assert.equal((await send(update('hello'))).status, 503);
+  assert.equal((await send(update('/start ' + pairing.token))).status, 200);
+  assert.equal((await send(update('/start ' + pairing.token))).status, 403);
+  assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: true, chatId: '12345' });
+  assert.equal((await alice.request('/integrations/telegram/link', 'DELETE')).status, 200);
+  assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: false });
+});
