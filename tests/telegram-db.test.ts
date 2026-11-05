@@ -152,3 +152,21 @@ test('Unlink parks in-flight Telegram delivery without retrying it', async t => 
   assert.equal((await db.telegramOutbox(user, id))?.status, 'uncertain');
   assert.equal(await db.claimTelegramOutbox(user, id), false);
 });
+
+test('Stale Telegram sends are quarantined without resending or touching fresh claims', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-stale-outbox', PASSWORD);
+  const pairing = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(pairing, '818', '818'), true);
+  const stale = await db.queueTelegramReply(user, 'Первый');
+  const fresh = await db.queueTelegramReply(user, 'Второй');
+  assert.equal(await db.claimTelegramOutbox(user, stale), true);
+  assert.equal(await db.claimTelegramOutbox(user, fresh), true);
+  await db.driver.query("UPDATE telegram_outbox SET updated_at=now()-interval '2 hours' WHERE id=$1", [stale]);
+  assert.equal(await db.quarantineStaleTelegramSends(300000), 1);
+  assert.equal((await db.telegramOutbox(user, stale))?.status, 'uncertain');
+  assert.equal((await db.telegramOutbox(user, fresh))?.status, 'sending');
+  assert.equal(await db.claimTelegramOutbox(user, stale), false);
+  assert.equal(await db.quarantineStaleTelegramSends(300000), 0);
+  await assert.rejects(db.quarantineStaleTelegramSends(1000), /Некорректное/);
+});
