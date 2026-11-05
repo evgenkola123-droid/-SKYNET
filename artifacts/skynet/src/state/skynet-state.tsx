@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { WorkspaceState, SkynetModel } from '@/data/skynet';
 import { api } from '@/services/api';
-export type AppState = WorkspaceState & { models: SkynetModel[]; providerConfigured: boolean };
+export type AppState = WorkspaceState & { models: SkynetModel[]; providerConfigured: boolean; authMode: string };
 type SkynetState = {
   data: AppState; setData: Dispatch<SetStateAction<AppState | undefined>>;
   activeConversationId: string; selectConversation: (id: string) => void;

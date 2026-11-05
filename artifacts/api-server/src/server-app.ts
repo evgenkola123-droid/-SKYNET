@@ -121,7 +121,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
   });
   const read = (res: Response) => backend.read(res.locals.userId);
   const change = <T,>(res: Response, fn: (s: WorkspaceState, c: Control) => T) => backend.change(res.locals.userId, fn);
-  app.get('/api/state', async (_req, res) => { res.json({ ...await read(res), models: publicModels(config), providerConfigured: !!config.apiKey }); });
+  app.get('/api/state', async (_req, res) => { res.json({ ...await read(res), models: publicModels(config), providerConfigured: !!config.apiKey, authMode: config.authMode }); });
   app.get('/api/models', (_req, res) => { res.json(publicModels(config)); });
   app.post('/api/conversations', async (_req, res) => {
     const id = randomUUID(); const time = new Date().toISOString();
