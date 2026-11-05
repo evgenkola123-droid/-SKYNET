@@ -81,3 +81,19 @@ test('Telegram inbox does not count completion when account unlinks during AI re
   const rows = await db.driver.query('SELECT id FROM telegram_outbox WHERE user_id=$1', [user]);
   assert.equal(rows.rows.length, 0);
 });
+
+test('Telegram inbox rejects empty AI answer without creating an outgoing message or retrying', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-inbox-empty-answer', PASSWORD);
+  const token = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(token, '778', '778'), true);
+  assert.equal(await db.enqueueTelegramInbound(991014, '778', '778', 'Question'), 'accepted');
+  let calls = 0;
+  const responder = async () => { calls++; return '   '; };
+  assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 1, completed: 0, failed: 1 });
+  assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 0, completed: 0, failed: 0 });
+  assert.equal(calls, 1);
+  const rows = await db.driver.query('SELECT id FROM telegram_outbox WHERE user_id=$1', [user]);
+  assert.equal(rows.rows.length, 0);
+  assert.equal((await db.telegramInbound(user, 991014))?.status, 'processing');
+});
