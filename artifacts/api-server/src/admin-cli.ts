@@ -41,6 +41,7 @@ try {
       throw new Error('SKYNET_ALLOW_PAID_API=true is required; operator authorization must be obtained separately');
     }
     const config = readConfig(process.env);
+    if (!config.apiKey) throw new Error('ZAI_API_KEY is required for Telegram AI');
     if (config.authMode !== 'accounts') throw new Error('Telegram AI requires AUTH_MODE=accounts');
     await db.ready();
     console.log(JSON.stringify(await processTelegramAiBatch(db, config, fetch, 10)));
