@@ -1,3 +1,4 @@
+import { processTelegramOutboxBatch } from './telegram-outbox';
 import { Database, postgresDriver } from './db/database';
 import { importLegacy, rollbackLegacy } from './db/legacy-migration';
 import { register } from './account-auth';
@@ -29,9 +30,19 @@ try {
       sampleLimit: 20,
       note: 'Counts are bounded samples, not global queue totals. No messages were sent.',
     }));
+  } else if (command === 'telegram-deliver') {
+    await db.ready();
+    if (args[0] !== '--apply' || args.length !== 1) {
+      throw new Error('telegram-deliver requires --apply; this sends real Telegram messages');
+    }
+    const token = process.env.TELEGRAM_BOT_TOKEN || '';
+    if (!/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(token)) {
+      throw new Error('TELEGRAM_BOT_TOKEN is required for delivery');
+    }
+    console.log(JSON.stringify(await processTelegramOutboxBatch(db, token, fetch, 10)));
   } else if (command === 'telegram-quarantine') {
     await db.ready();
     if (args[0] !== '--apply') throw new Error('telegram-quarantine requires --apply');
     console.log(JSON.stringify({ quarantined: await db.quarantineStaleTelegramSends() }));
-  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-quarantine --apply');
+  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-deliver --apply, telegram-quarantine --apply');
 } finally { await db.close(); }
