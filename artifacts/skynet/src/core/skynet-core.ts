@@ -1,3 +1,4 @@
+import { agentTemplateFor, permittedAgentTools } from './agent-templates';
 import { agentRouter, type AgentRouter } from './agent-router';
 import { contextManager, type ContextManager } from './context-manager';
 import { conversationManager, type ConversationManager } from './conversation-manager';
@@ -152,7 +153,7 @@ export class SkynetCore {
     });
 
     const selectedTools = request.selectedMode === 'Агент'
-      ? this.toolManager.selectForRequest(request.userMessage, request.availableTools)
+      ? this.toolManager.selectForRequest(request.userMessage, request.availableTools).filter(tool => permittedAgentTools(agentRoute.agent, [tool.id]).length > 0)
       : [];
     const toolResults = request.selectedMode === 'Агент'
       ? await this.toolManager.execute(selectedTools, request.userMessage)
@@ -163,7 +164,7 @@ export class SkynetCore {
     });
 
     const context = this.contextManager.build({
-      systemInstructions: this.systemInstructions,
+      systemInstructions: this.systemInstructions + (request.selectedMode === 'Агент' && agentTemplateFor(agentRoute.agent) ? '\nПравила выбранной роли: ' + agentTemplateFor(agentRoute.agent)!.instructions : ''),
       history,
       memory,
       userMessage: request.userMessage,
