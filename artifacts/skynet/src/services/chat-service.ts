@@ -5,10 +5,11 @@ export type ChatEvent =
   | { type: 'start'; user: ChatMessage; answerId: string; requestId: string }
   | { type: 'delta'; text: string }
   | { type: 'error'; error: string }
+  | { type: 'review-error'; error: string }
   | { type: 'done'; message: ChatMessage };
 export const chatService = {
   getModels() { return api<SkynetModel[]>('/models'); },
-  async *streamResponse(input: { conversationId: string; text: string; model: string; mode: string; agent: string; fileIds: string[] }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  async *streamResponse(input: { conversationId: string; text: string; model: string; mode: string; agent: string; fileIds: string[]; review: boolean }, signal: AbortSignal): AsyncGenerator<ChatEvent> {
     const response = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...csrfHeaders() }, body: JSON.stringify(input), signal });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
