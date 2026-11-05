@@ -139,3 +139,17 @@ test('context truncation preserves the latest user message, and corrupt storage 
   const directory = mkdtempSync(path.join(tmpdir(), 'skynet-corrupt-')); const file = path.join(directory, 'skynet.json');
   try { writeFileSync(file, '{broken'); assert.throws(() => new Store(directory)); assert.equal(readFileSync(file, 'utf8'), '{broken'); } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('Auto routing selects economy and advanced Z.ai models in real HTTP chat flow', async t => {
+  const selected: string[] = [];
+  const upstream: typeof fetch = async (_url, init) => {
+    selected.push(JSON.parse(init!.body as string).model);
+    return successfulFetch();
+  };
+  const f = await fixture(t, upstream, { model: 'glm-4.5-flash', models: ['glm-4.5-flash', 'glm-4.7'] });
+  await f.login();
+  const id = await f.conversation();
+  assert.equal((await f.chat(id, 'Переведи слово привет')).at(-1).message.status, 'success');
+  assert.equal((await f.chat(id, 'Проверь безопасность приложения')).at(-1).message.status, 'success');
+  assert.deepEqual(selected, ['glm-4.5-flash', 'glm-4.7']);
+});
