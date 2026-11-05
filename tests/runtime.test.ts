@@ -227,7 +227,7 @@ test('HTTP agent review runs two model calls and saves reviewed answer', async t
   assert.match(JSON.stringify(requests[1].messages), /Результат исполнителя/);
   assert.equal(events.at(-1).message.status, 'success');
   assert.match(events.at(-1).message.text, /Замечаний нет/);
-  assert.match(events.at(-1).message.text, /Результат исполнителя\\n\\nПроверка:\\nЗамечаний нет/);
+  assert.equal(events.at(-1).message.text, ['Результат исполнителя', '', 'Проверка:', 'Замечаний нет'].join(String.fromCharCode(10)));
   assert.equal(f.store.read().conversations[0].messages.length, 2);
 });
 test('HTTP review validation rejects unsupported modes before persistence', async t => {
