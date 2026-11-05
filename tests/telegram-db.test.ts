@@ -130,3 +130,25 @@ test('Telegram inbox cannot send a reply after the owner unlinks the chat', asyn
   await assert.rejects(db.completeTelegramInbound(alice, 99102, 'Ответ'), /отвязан/);
   assert.equal((await db.telegramInbound(alice, 99102))?.status, 'processing');
 });
+
+test('Unlink cancels pending Telegram deliveries and blocks future claims', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-unlink-pending', PASSWORD);
+  const token = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(token, '776', '776'), true);
+  const id = await db.queueTelegramReply(user, 'Не отправлять');
+  await db.unlinkTelegram(user);
+  assert.equal((await db.telegramOutbox(user, id))?.status, 'failed');
+  assert.equal(await db.claimTelegramOutbox(user, id), false);
+});
+test('Unlink parks in-flight Telegram delivery without retrying it', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-unlink-sending', PASSWORD);
+  const token = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(token, '777', '777'), true);
+  const id = await db.queueTelegramReply(user, 'Не повторять');
+  assert.equal(await db.claimTelegramOutbox(user, id), true);
+  await db.unlinkTelegram(user);
+  assert.equal((await db.telegramOutbox(user, id))?.status, 'uncertain');
+  assert.equal(await db.claimTelegramOutbox(user, id), false);
+});
