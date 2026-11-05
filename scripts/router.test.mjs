@@ -25,3 +25,14 @@ test('single available model works', () => {
 test('risk keywords override economy classification', () => {
   assert.equal(classifyTask('general', 'Обычный', 'Подготовь налоговую жалобу'), 'advanced');
 });
+
+test('unknown manually requested model is rejected', () => {
+  assert.throws(() => modelRouter.route('not-available', 'Обычный', 'general', models, 'Привет'), /недоступна/);
+});
+test('Auto rejects empty available model list', () => {
+  assert.throws(() => modelRouter.route('Auto', 'Обычный', 'general', [], 'Привет'), /Нет доступных моделей/);
+});
+test('Auto rejects list containing only pseudo Auto model', () => {
+  const pseudo = { ...models[0], id: 'auto', name: 'Auto' };
+  assert.throws(() => modelRouter.route('Auto', 'Обычный', 'general', [pseudo], 'Привет'), /Нет доступных моделей/);
+});
