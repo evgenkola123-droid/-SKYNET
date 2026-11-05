@@ -131,6 +131,23 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
   });
   const read = (res: Response) => backend.read(res.locals.userId);
   const change = <T,>(res: Response, fn: (s: WorkspaceState, c: Control) => T) => backend.change(res.locals.userId, fn);
+  app.get('/api/integrations/telegram/link', async (_req, res) => {
+    if (!db) throw new HttpError(503, 'Для Telegram требуется режим accounts и PostgreSQL.');
+    const link = await db.telegramLink(res.locals.userId);
+    res.json({ linked: !!link, ...(link ? { chatId: link.chat_id } : {}) });
+  });
+  app.post('/api/integrations/telegram/pairing', async (_req, res) => {
+    if (!db || !config.telegramWebhookSecret) throw new HttpError(503, 'Telegram не настроен или режим accounts выключен.');
+    await db.rateLimit('telegram-pairing:' + res.locals.userId, 5, 3600000);
+    const token = await db.issueTelegramPairing(res.locals.userId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ token, expiresInSeconds: 600, instruction: 'Отправьте боту команду /start с этим токеном. Привязка заработает после включения обработчика Telegram.' });
+  });
+  app.delete('/api/integrations/telegram/link', async (_req, res) => {
+    if (!db) throw new HttpError(503, 'Для Telegram требуется режим accounts и PostgreSQL.');
+    await db.unlinkTelegram(res.locals.userId);
+    res.json({ ok: true });
+  });
   app.get('/api/state', async (_req, res) => { res.json({ ...await read(res), models: publicModels(config), providerConfigured: !!config.apiKey, authMode: config.authMode }); });
   app.get('/api/models', (_req, res) => { res.json(publicModels(config)); });
   app.post('/api/conversations', async (_req, res) => {
