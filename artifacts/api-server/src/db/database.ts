@@ -138,7 +138,7 @@ export class Database implements WorkspaceBackend {
     return token;
   }
   async consumeTelegramPairing(token: string, chatId: string, senderId: string, now = Date.now()): Promise<boolean> {
-    if (!/^[A-Za-z0-9_-]{32}$/.test(token) || !/^-?\\d{1,20}$/.test(chatId) || !/^\\d{1,20}$/.test(senderId)) return false;
+    if (!/^[A-Za-z0-9_-]{32}$/.test(token) || !/^-?\d{1,20}$/.test(chatId) || !/^\d{1,20}$/.test(senderId)) return false;
     const hash = createHash('sha256').update(token).digest('hex');
     return this.driver.transaction(async sql => {
       const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now]);
