@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendTelegramText } from '../artifacts/api-server/src/telegram-delivery';
+import { sendTelegramText, splitTelegramText } from '../artifacts/api-server/src/telegram-delivery';
 
 const token = '123456:abcdefghijklmnopqrstuvwxyz123456';
 test('Telegram delivery sends only intended chat and text with no formatting', async () => {
@@ -31,4 +31,15 @@ test('Telegram delivery distinguishes retryable and permanent errors', async () 
   assert.deepEqual(await sendTelegramText(token, '123', 'hello', respond(403)), { ok: false, retryable: false, status: 403, reason: 'telegram-http-error' });
   assert.equal((await sendTelegramText(token, '123', 'hello', async () => new Response('{}'))).ok, false);
   assert.deepEqual(await sendTelegramText(token, '123', 'hello', async () => { throw new Error('offline'); }), { ok: false, retryable: true, status: 0, reason: 'network-error' });
+});
+
+test('Telegram long replies are split without losing Unicode characters', () => {
+  const input = 'Привет 👋'.repeat(1200);
+  const chunks = splitTelegramText(input);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => Array.from(chunk).length <= 4096));
+  assert.equal(chunks.join(''), input);
+  assert.deepEqual(splitTelegramText(''), []);
+  assert.deepEqual(splitTelegramText('абв', 2), ['аб', 'в']);
+  assert.throws(() => splitTelegramText('test', 4097));
 });
