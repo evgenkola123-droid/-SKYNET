@@ -20,7 +20,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   if (!Number.isInteger(proxyHops) || proxyHops < 0 || proxyHops > 3) throw new Error('Некорректный PROXY_HOPS.');
   const publicOrigin = env.PUBLIC_ORIGIN || '';
   if (publicOrigin && new URL(publicOrigin).origin !== publicOrigin) throw new Error('PUBLIC_ORIGIN должен быть origin без пути.');
+  const telegramWebhookSecret = env.TELEGRAM_WEBHOOK_SECRET || '';
+  if (telegramWebhookSecret && (telegramWebhookSecret.length < 16 || telegramWebhookSecret.length > 256 || !/^[A-Za-z0-9_-]+$/.test(telegramWebhookSecret))) throw new Error('TELEGRAM_WEBHOOK_SECRET: 16–256 символов A-Z, a-z, 0-9, _ или -.');
   return {
+    telegramWebhookSecret,
     authMode, databaseUrl, proxyHops, publicOrigin, registrationOpen: env.REGISTRATION_OPEN === 'true',
     sessionTtlMs: 7 * 86400000,
     port, password, apiBase: apiBase.replace(/\/$/, ''), apiKey: env.ZAI_API_KEY || '', model, models,
