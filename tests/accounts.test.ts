@@ -166,7 +166,7 @@ test('Telegram webhook consumes /start token once without a SKYNET login cookie'
   const send = (body: unknown, secret = f.config.telegramWebhookSecret) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret }, body: JSON.stringify(body) });
   assert.equal((await send(update('/start ' + pairing.token), 'wrong-secret')).status, 403);
   assert.equal((await send(update('/start ' + pairing.token, 999))).status, 403);
-  assert.equal((await send(update('hello'))).status, 503);
+  assert.equal((await send(update('hello'))).status, 403);
   assert.equal((await send(update('/start ' + pairing.token))).status, 200);
   assert.equal((await send(update('/start ' + pairing.token))).status, 403);
   assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: true, chatId: '12345' });
