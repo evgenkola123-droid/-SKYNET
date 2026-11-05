@@ -212,3 +212,41 @@ test('account registry hashes passwords, persists identities and rejects duplica
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('HTTP agent review runs two model calls and saves reviewed answer', async t => {
+  const requests: any[] = [];
+  const upstream: typeof fetch = async (_url, init) => {
+    const payload = JSON.parse(init!.body as string);
+    requests.push(payload);
+    const reply = requests.length === 1 ? 'Результат исполнителя' : 'Замечаний нет';
+    return streamResponse('data: ' + chunk(reply) + '\n\ndata: ' + chunk('', 'stop') + '\n\ndata: [DONE]\n\n');
+  };
+  const f = await fixture(t, upstream); await f.login();
+  const events = await f.chat(await f.conversation(), 'Проверь код', { mode: 'Агент', agent: 'coding', review: true });
+  assert.equal(requests.length, 2);
+  assert.match(JSON.stringify(requests[1].messages), /Результат исполнителя/);
+  assert.equal(events.at(-1).message.status, 'success');
+  assert.match(events.at(-1).message.text, /Замечаний нет/);
+  assert.equal(f.store.read().conversations[0].messages.length, 2);
+});
+test('HTTP review validation rejects unsupported modes before persistence', async t => {
+  const f = await fixture(t); await f.login();
+  const id = await f.conversation();
+  assert.equal((await f.request('/chat', 'POST', { conversationId: id, text: 'Задача', review: true, mode: 'Обычный' })).status, 400);
+  assert.equal((await f.request('/chat', 'POST', { conversationId: id, text: 'Задача', review: 'yes', mode: 'Агент', agent: 'coding' })).status, 400);
+  assert.equal(f.store.read().conversations[0].messages.length, 0);
+});
+test('HTTP review failure preserves worker result and emits review-error', async t => {
+  let calls = 0;
+  const upstream: typeof fetch = async () => {
+    calls++;
+    if (calls === 2) return Response.json({ error: { code: 1113 } }, { status: 402 });
+    return streamResponse('data: ' + chunk('Исходный ответ') + '\n\ndata: ' + chunk('', 'stop') + '\n\ndata: [DONE]\n\n');
+  };
+  const f = await fixture(t, upstream); await f.login();
+  const events = await f.chat(await f.conversation(), 'Проверь код', { mode: 'Агент', agent: 'coding', review: true });
+  assert.equal(calls, 2);
+  assert.ok(events.some(event => event.type === 'review-error'));
+  assert.equal(events.at(-1).message.text, 'Исходный ответ');
+  assert.equal(events.at(-1).message.status, 'success');
+});
