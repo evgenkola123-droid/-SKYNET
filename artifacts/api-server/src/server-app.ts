@@ -227,6 +227,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
       if (b.review && result?.status === 'success' && !controller.signal.aborted) {
         const worker = agents.find(agent => agent.id === b.agent)!;
         const reviewer = agents.find(agent => agent.id === 'reviewer')!;
+        try {
         const reviewed = await runAgentReview(input, worker, reviewer, async (agent, task) => {
           if (agent.id === worker.id) return partial || result!.responseText;
           const review = await core.process({ requestId: randomUUID(), conversationId, userMessage: task, selectedModel: prepared.model, selectedMode: 'Агент', selectedAgent: 'reviewer', conversationHistory: [], relevantMemory: [], availableAgents: [reviewer], availableTools: [], timestamp: new Date().toISOString(), signal: controller.signal });
@@ -237,6 +238,9 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
         if (!controller.signal.aborted) {
           partial = reviewed.draft + '\\n\\nПроверка:\\n' + reviewed.review;
           send({ type: 'delta', text: partial });
+        }
+        } catch (error) {
+          if (!controller.signal.aborted) send({ type: 'review-error', error: 'Проверка не завершена; исходный ответ сохранён.' });
         }
       }
       if (controller.signal.aborted && !res.destroyed) send({ type: 'error', error: 'Запрос остановлен или превышено время ожидания ответа.' });
