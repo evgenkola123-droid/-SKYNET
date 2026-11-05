@@ -31,7 +31,7 @@ export async function processTelegramOutbox(
       if (!result.ok) break;
       delivered++;
       const advanced = await db.advanceTelegramOutbox(userId, messageId, i + 1, i === chunks.length - 1);
-      if (!advanced) throw new Error('Outbox progress conflict');
+      if (!advanced) break; // Unlink or cancellation may have changed the status.
     }
     const latest = await db.telegramOutbox(userId, messageId);
     if (latest?.status === 'sent') return { status: 'sent', delivered };
