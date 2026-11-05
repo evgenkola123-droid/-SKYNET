@@ -42,4 +42,14 @@ export const migrations = [{
     );
     CREATE INDEX telegram_pairing_expiry ON telegram_pairing(expires_at);
   `,
+}, {
+  version: 3,
+  sql: `
+    CREATE TABLE telegram_updates (
+      update_id bigint PRIMARY KEY,
+      chat_id text NOT NULL,
+      received_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX telegram_updates_received_at ON telegram_updates(received_at);
+  `,
 }];
