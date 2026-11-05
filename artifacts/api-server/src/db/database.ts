@@ -292,6 +292,17 @@ export class Database implements WorkspaceBackend {
     `, [userId, id, nextChunk, complete ? 'sent' : 'sending']);
     return result.rows.length === 1;
   }
+  async quarantineStaleTelegramSends(olderThanMs = 300000): Promise<number> {
+    if (!Number.isSafeInteger(olderThanMs) || olderThanMs < 60000 || olderThanMs > 86400000) {
+      throw new HttpError(400, 'Некорректное время ожидания отправки.');
+    }
+    const result = await this.driver.query(`
+      UPDATE telegram_outbox SET status='uncertain',updated_at=now()
+      WHERE status='sending' AND updated_at < now() - ($1::bigint * interval '1 millisecond')
+      RETURNING id
+    `, [olderThanMs]);
+    return result.rows.length;
+  }
   async markTelegramOutboxUncertain(userId: string, id: string): Promise<void> {
     await this.driver.query(
       "UPDATE telegram_outbox SET status='uncertain',updated_at=now() WHERE user_id=$1 AND id=$2 AND status='sending'",
