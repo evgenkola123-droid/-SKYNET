@@ -185,6 +185,20 @@ export class Database implements WorkspaceBackend {
       return inserted.rows.length ? 'accepted' : 'duplicate';
     });
   }
+  async pendingTelegramInbound(limit = 20): Promise<Array<{ updateId: number; userId: string; text: string }>> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, 'Некорректный лимит очереди.');
+    const result = await this.driver.query(`
+      SELECT i.update_id,i.user_id,i.message_text FROM telegram_inbox i
+      JOIN telegram_links l ON l.user_id=i.user_id AND l.chat_id=i.chat_id AND l.sender_id=i.sender_id
+      WHERE i.status='pending'
+      ORDER BY i.created_at,i.update_id LIMIT $1
+    `, [limit]);
+    return result.rows.map(row => ({
+      updateId: Number(row.update_id),
+      userId: String(row.user_id),
+      text: String(row.message_text),
+    }));
+  }
   async claimTelegramInbound(userId: string, updateId: number): Promise<boolean> {
     const result = await this.driver.query(`
       UPDATE telegram_inbox SET status='processing'
