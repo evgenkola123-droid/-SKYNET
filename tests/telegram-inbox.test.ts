@@ -66,3 +66,18 @@ test('Telegram inbound to response to outgoing transport completes exactly once 
   assert.deepEqual(await processTelegramOutbox(db, user, outgoing.rows[0].id, token, transport), { status: 'not-claimed', delivered: 0 });
   assert.equal(sent.length, 2);
 });
+
+test('Telegram inbox does not count completion when account unlinks during AI response', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-inbox-unlink-race', PASSWORD);
+  const token = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(token, '777', '777'), true);
+  assert.equal(await db.enqueueTelegramInbound(991013, '777', '777', 'Question'), 'accepted');
+  const responder = async () => {
+    await db.unlinkTelegram(user);
+    return 'Answer after unlink';
+  };
+  assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 1, completed: 0, failed: 1 });
+  const rows = await db.driver.query('SELECT id FROM telegram_outbox WHERE user_id=$1', [user]);
+  assert.equal(rows.rows.length, 0);
+});
