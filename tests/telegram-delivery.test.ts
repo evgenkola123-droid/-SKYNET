@@ -69,3 +69,19 @@ test('Telegram delivery never sends after cancellation and handles empty text', 
   assert.equal(calls, 0);
   assert.deepEqual(await deliverTelegramChunks(token, '123456', '', transport), { ok: true, delivered: 0, messageIds: [] });
 });
+
+test('Telegram Unicode splitting never exceeds sendMessage length for emoji', async () => {
+  const input = '🙂'.repeat(3000) + 'конец';
+  const chunks = splitTelegramText(input);
+  assert.equal(chunks.join(''), input);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => chunk.length <= 4096 && chunk.length > 0));
+  const sent: string[] = [];
+  const result = await deliverTelegramChunks(token, '123456', input, async (_url, init) => {
+    const body = JSON.parse(String(init.body));
+    sent.push(body.text);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: sent.length } }), { status: 200 });
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(sent, chunks);
+});
