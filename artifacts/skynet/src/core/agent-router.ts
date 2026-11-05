@@ -50,7 +50,7 @@ export const agentRouter: AgentRouter = {
   },
   route(message, available) {
     const normalized = message.toLowerCase();
-    const rule = rules.find((candidate) => candidate.keywords.some((keyword) => normalized.includes(keyword)));
+    const rule = rules.find((candidate) => available.some(agent => agent.id === candidate.id) && candidate.keywords.some((keyword) => normalized.includes(keyword)));
     if (!rule) {
       return {
         agent: null,
@@ -60,7 +60,7 @@ export const agentRouter: AgentRouter = {
       };
     }
     return {
-      agent: available.find((agent) => agent.id === rule.id) ?? { id: rule.id, name: rule.id },
+      agent: available.find((agent) => agent.id === rule.id)!,
       reason: rule.reason,
       task: rule.task,
       steps: rule.steps,
