@@ -36,3 +36,13 @@ test('Auto rejects list containing only pseudo Auto model', () => {
   const pseudo = { ...models[0], id: 'auto', name: 'Auto' };
   assert.throws(() => modelRouter.route('Auto', 'Обычный', 'general', [pseudo], 'Привет'), /Нет доступных моделей/);
 });
+
+test('choose returns undefined for an unknown model', () => {
+  assert.equal(modelRouter.choose('not-available', models), undefined);
+});
+test('choose ignores pseudo Auto model', () => {
+  assert.equal(modelRouter.choose('Auto', [{ ...models[0], id: 'auto', name: 'Auto' }]), undefined);
+});
+test('choose returns exact available model', () => {
+  assert.equal(modelRouter.choose('glm-4.7', models)?.id, 'glm-4.7');
+});
