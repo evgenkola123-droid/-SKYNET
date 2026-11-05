@@ -185,6 +185,39 @@ export class Database implements WorkspaceBackend {
       return inserted.rows.length ? 'accepted' : 'duplicate';
     });
   }
+  async claimTelegramInbound(userId: string, updateId: number): Promise<boolean> {
+    const result = await this.driver.query(`
+      UPDATE telegram_inbox SET status='processing'
+      WHERE user_id=$1 AND update_id=$2 AND status='pending'
+      RETURNING update_id
+    `, [userId, updateId]);
+    return result.rows.length === 1;
+  }
+  async completeTelegramInbound(userId: string, updateId: number, responseText: string): Promise<string> {
+    if (!responseText.trim() || responseText.length > 100000) throw new HttpError(400, 'Некорректный ответ ИИ.');
+    return this.driver.transaction(async sql => {
+      const claimed = await sql.query(
+        "SELECT chat_id FROM telegram_inbox WHERE user_id=$1 AND update_id=$2 AND status='processing' FOR UPDATE",
+        [userId, updateId],
+      );
+      if (!claimed.rows.length) throw new HttpError(409, 'Входящее сообщение не находится в обработке.');
+      const linked = await sql.query(
+        'SELECT chat_id FROM telegram_links WHERE user_id=$1 AND chat_id=$2',
+        [userId, claimed.rows[0].chat_id],
+      );
+      if (!linked.rows.length) throw new HttpError(409, 'Telegram был отвязан.');
+      const id = randomUUID();
+      await sql.query(
+        'INSERT INTO telegram_outbox(id,user_id,chat_id,text) VALUES ($1,$2,$3,$4)',
+        [id, userId, claimed.rows[0].chat_id, responseText],
+      );
+      await sql.query(
+        "UPDATE telegram_inbox SET status='completed' WHERE user_id=$1 AND update_id=$2",
+        [userId, updateId],
+      );
+      return id;
+    });
+  }
   async telegramInbound(userId: string, updateId: number) {
     const result = await this.driver.query(
       'SELECT update_id,message_text,status FROM telegram_inbox WHERE user_id=$1 AND update_id=$2',
