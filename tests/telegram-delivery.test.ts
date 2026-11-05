@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendTelegramText, splitTelegramText } from '../artifacts/api-server/src/telegram-delivery';
+import { sendTelegramText, splitTelegramText, deliverTelegramChunks } from '../artifacts/api-server/src/telegram-delivery';
 
 const token = '123456:abcdefghijklmnopqrstuvwxyz123456';
 test('Telegram delivery sends only intended chat and text with no formatting', async () => {
@@ -42,4 +42,30 @@ test('Telegram long replies are split without losing Unicode characters', () => 
   assert.deepEqual(splitTelegramText(''), []);
   assert.deepEqual(splitTelegramText('абв', 2), ['аб', 'в']);
   assert.throws(() => splitTelegramText('test', 4097));
+});
+
+test('Telegram multi-part delivery stops on failure and reports delivered chunks', async () => {
+  const long = 'А'.repeat(4096) + 'Б'.repeat(30);
+  const sent: string[] = [];
+  const transport = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    sent.push(body.text);
+    if (sent.length === 2) return new Response('{}', { status: 503 });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: sent.length } }), { status: 200 });
+  };
+  const result = await deliverTelegramChunks(token, '123456', long, transport);
+  assert.equal(result.ok, false);
+  assert.equal(result.delivered, 1);
+  assert.deepEqual(result.messageIds, [1]);
+  assert.deepEqual(sent, ['А'.repeat(4096), 'Б'.repeat(30)]);
+});
+test('Telegram delivery never sends after cancellation and handles empty text', async () => {
+  let calls = 0;
+  const transport = async () => { calls++; return new Response('{}'); };
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = await deliverTelegramChunks(token, '123456', 'hello', transport, controller.signal);
+  assert.equal(cancelled.ok, false);
+  assert.equal(calls, 0);
+  assert.deepEqual(await deliverTelegramChunks(token, '123456', '', transport), { ok: true, delivered: 0, messageIds: [] });
 });
