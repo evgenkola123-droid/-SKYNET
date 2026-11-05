@@ -168,6 +168,30 @@ export class Database implements WorkspaceBackend {
       await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
     });
   }
+  async enqueueTelegramInbound(updateId: number, chatId: string, senderId: string, message: string): Promise<'accepted' | 'duplicate' | 'unlinked'> {
+    if (!Number.isSafeInteger(updateId) || updateId < 0 || !message.trim() || message.length > 4000) {
+      throw new HttpError(400, 'Некорректное сообщение Telegram.');
+    }
+    return this.driver.transaction(async sql => {
+      const owner = await sql.query(
+        'SELECT user_id FROM telegram_links WHERE chat_id=$1 AND sender_id=$2',
+        [chatId, senderId],
+      );
+      if (!owner.rows.length) return 'unlinked';
+      const inserted = await sql.query(`
+        INSERT INTO telegram_inbox(update_id,user_id,chat_id,sender_id,message_text)
+        VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING update_id
+      `, [updateId, owner.rows[0].user_id, chatId, senderId, message]);
+      return inserted.rows.length ? 'accepted' : 'duplicate';
+    });
+  }
+  async telegramInbound(userId: string, updateId: number) {
+    const result = await this.driver.query(
+      'SELECT update_id,message_text,status FROM telegram_inbox WHERE user_id=$1 AND update_id=$2',
+      [userId, updateId],
+    );
+    return result.rows[0] as { update_id: string; message_text: string; status: string } | undefined;
+  }
   async telegramOwner(chatId: string, senderId: string): Promise<string | undefined> {
     const result = await this.driver.query(
       'SELECT user_id FROM telegram_links WHERE chat_id=$1 AND sender_id=$2',
