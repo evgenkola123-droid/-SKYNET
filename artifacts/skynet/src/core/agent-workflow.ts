@@ -15,11 +15,15 @@ export async function runAgentReview(
   worker: CoreAgent,
   reviewer: CoreAgent,
   execute: AgentExecutor,
+  signal?: AbortSignal,
 ): Promise<AgentWorkflowResult> {
+  const checkAbort = () => { if (signal?.aborted) throw new Error('Выполнение агентов отменено.'); };
+  checkAbort();
   if (!task.trim() || task.length > 20000) throw new Error('Некорректная задача.');
   if (!agentTemplateFor(worker) || worker.id === 'reviewer') throw new Error('Недоступная рабочая роль.');
   if (reviewer.id !== 'reviewer' || !agentTemplateFor(reviewer)) throw new Error('Недоступен проверяющий агент.');
   const draft = await execute(worker, task);
+  checkAbort();
   if (!draft.trim() || draft.length > 100000) throw new Error('Рабочий агент не вернул корректный результат.');
   const reviewInput = [
     'Проверь следующий ответ на логические ошибки, неподтверждённые утверждения и соответствие задаче.',
@@ -28,6 +32,7 @@ export async function runAgentReview(
     'Верни замечания. Не утверждай, что проводил внешние проверки.',
   ].join('\n\n');
   const review = await execute(reviewer, reviewInput);
+  checkAbort();
   if (!review.trim() || review.length > 100000) throw new Error('Проверяющий не вернул корректный результат.');
   return { draft, review, steps: [
     { role: worker.id, input: task, output: draft },
