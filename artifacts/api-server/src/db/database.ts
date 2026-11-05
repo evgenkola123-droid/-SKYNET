@@ -168,6 +168,21 @@ export class Database implements WorkspaceBackend {
       await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
     });
   }
+  async telegramOwner(chatId: string, senderId: string): Promise<string | undefined> {
+    const result = await this.driver.query(
+      'SELECT user_id FROM telegram_links WHERE chat_id=$1 AND sender_id=$2',
+      [chatId, senderId],
+    );
+    return result.rows[0]?.user_id as string | undefined;
+  }
+  async acceptTelegramUpdate(updateId: number, chatId: string): Promise<boolean> {
+    if (!Number.isSafeInteger(updateId) || updateId < 0) return false;
+    const result = await this.driver.query(
+      'INSERT INTO telegram_updates(update_id,chat_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING update_id',
+      [updateId, chatId],
+    );
+    return result.rows.length === 1;
+  }
   async queueTelegramReply(userId: string, text: string): Promise<string> {
     if (!text.trim() || text.length > 100000) throw new HttpError(400, 'Недопустимая длина ответа Telegram.');
     const id = randomUUID();
