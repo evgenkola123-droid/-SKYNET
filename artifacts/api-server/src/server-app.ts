@@ -10,6 +10,7 @@ import { register, login, sessionToken, sessionCookie, csrfFor, validCsrf, diges
 import { publicModels, ZaiProvider } from './zai-provider';
 import { SkynetCore } from '../../skynet/src/core/skynet-core';
 import { runAgentReview } from '../../skynet/src/core/agent-workflow';
+import { parseTelegramTextUpdate, validTelegramWebhookSecret } from './telegram-webhook';
 import { ProviderManager } from '../../skynet/src/core/provider-manager';
 import { toolManager } from '../../skynet/src/core/tool-manager';
 import { agents, type ChatMessage, type MemoryEntry, type WorkspaceState } from '../../skynet/src/data/skynet';
@@ -75,6 +76,14 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     next();
   });
   app.use(express.json({ limit: '400kb' }));
+  // Webhook ingress is intentionally disabled until explicit account linking and
+  // delivery are implemented. Never acknowledge an update as processed.
+  app.post('/api/integrations/telegram/webhook', (req, res) => {
+    if (!config.telegramWebhookSecret) return void res.status(503).json({ error: 'Telegram не настроен.' });
+    if (!validTelegramWebhookSecret(config.telegramWebhookSecret, req.get('x-telegram-bot-api-secret-token'))) return void res.status(403).json({ error: 'Доступ запрещён.' });
+    if (!parseTelegramTextUpdate(req.body)) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
+    return void res.status(503).json({ error: 'Telegram: привязка аккаунтов и обработчик пока не включены.' });
+  });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
   app.get('/api/ready', async (_req, res) => { if (db) await db.ready(); res.json({ status: 'ready', storage: db ? 'postgresql' : 'legacy-file' }); });
   app.get('/api/session', async (req, res) => {
