@@ -67,4 +67,18 @@ export const migrations = [{
     );
     CREATE INDEX telegram_outbox_pending ON telegram_outbox(status, created_at);
   `,
+}, {
+  version: 5,
+  sql: `
+    CREATE TABLE telegram_inbox (
+      update_id bigint PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      chat_id text NOT NULL,
+      sender_id text NOT NULL,
+      message_text text NOT NULL,
+      status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','completed','failed')),
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX telegram_inbox_pending ON telegram_inbox(status,created_at);
+  `,
 }];
