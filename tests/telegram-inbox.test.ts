@@ -97,3 +97,26 @@ test('Telegram inbox rejects empty AI answer without creating an outgoing messag
   assert.equal(rows.rows.length, 0);
   assert.equal((await db.telegramInbound(user, 991014))?.status, 'processing');
 });
+
+test('Concurrent Telegram inbox workers claim each update exactly once', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-concurrent-workers', PASSWORD);
+  const token = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(token, '779', '779'), true);
+  assert.equal(await db.enqueueTelegramInbound(991015, '779', '779', 'Concurrent question'), 'accepted');
+  let calls = 0;
+  const responder = async () => {
+    calls++;
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return 'Only one answer';
+  };
+  const results = await Promise.all([
+    processTelegramInbox(db, responder),
+    processTelegramInbox(db, responder),
+  ]);
+  assert.equal(results.reduce((total, result) => total + result.claimed, 0), 1);
+  assert.equal(results.reduce((total, result) => total + result.completed, 0), 1);
+  assert.equal(calls, 1);
+  const rows = await db.driver.query('SELECT id FROM telegram_outbox WHERE user_id=$1', [user]);
+  assert.equal(rows.rows.length, 1);
+});
