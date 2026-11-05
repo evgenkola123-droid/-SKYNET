@@ -83,7 +83,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     if (!validTelegramWebhookSecret(config.telegramWebhookSecret, req.get('x-telegram-bot-api-secret-token'))) return void res.status(403).json({ error: 'Доступ запрещён.' });
     const update = parseTelegramTextUpdate(req.body);
     if (!update) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
-    const match = /^\\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
+    const match = /^\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
     if (!match) return void res.status(503).json({ error: 'Обработка сообщений пока не включена.' });
     if (update.chatId !== update.senderId) return void res.status(403).json({ error: 'Неверный отправитель.' });
     const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId, Date.now(), update.updateId);
