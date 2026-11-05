@@ -1,8 +1,6 @@
 name: Smart AI Router tests
 on:
   push:
-    branches:
-      - feature/ai-router-v1-20261105
   pull_request:
 jobs:
   router-tests:
