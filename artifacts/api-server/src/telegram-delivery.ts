@@ -36,3 +36,15 @@ export async function sendTelegramText(
     return { ok: false, retryable: true, status: 0, reason: 'network-error' };
   }
 }
+
+/** Split by Unicode code points so long model responses fit Telegram's 4096-character limit. */
+export function splitTelegramText(value: string, maxLength = 4096): string[] {
+  if (!Number.isInteger(maxLength) || maxLength < 1 || maxLength > 4096) throw new Error('Invalid Telegram message limit');
+  const chars = Array.from(value);
+  if (!chars.length) return [];
+  const parts: string[] = [];
+  for (let i = 0; i < chars.length; i += maxLength) {
+    parts.push(chars.slice(i, i + maxLength).join(''));
+  }
+  return parts;
+}
