@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { testDatabase, PASSWORD } from './helpers';
 import { register } from '../artifacts/api-server/src/account-auth';
 import { processTelegramInbox } from '../artifacts/api-server/src/telegram-inbox';
+import { processTelegramOutbox } from '../artifacts/api-server/src/telegram-outbox';
 
 test('Telegram inbox processor generates exactly one owner-scoped outgoing reply', async t => {
   const db = await testDatabase(t);
@@ -38,4 +39,30 @@ test('Telegram inbox processor isolates failed AI responses and never retries au
   assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 0, completed: 0, failed: 0 });
   assert.equal(calls, 1);
   assert.equal((await db.telegramInbound(user, 991011))?.status, 'processing');
+});
+
+test('Telegram inbound to response to outgoing transport completes exactly once without external API', async t => {
+  const db = await testDatabase(t);
+  const user = await register(db, 'telegram-full-cycle', PASSWORD);
+  const pairing = await db.issueTelegramPairing(user);
+  assert.equal(await db.consumeTelegramPairing(pairing, '999', '999'), true);
+  assert.equal(await db.enqueueTelegramInbound(991012, '999', '999', 'Привет'), 'accepted');
+  const responder = async () => '🙂'.repeat(3000);
+  assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 1, completed: 1, failed: 0 });
+  const outgoing = await db.driver.query('SELECT id FROM telegram_outbox WHERE user_id=$1', [user]);
+  assert.equal(outgoing.rows.length, 1);
+  const sent: string[] = [];
+  const transport = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.chat_id, '999');
+    sent.push(body.text);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: sent.length } }), { status: 200 });
+  };
+  const token = '123456:abcdefghijklmnopqrstuvwxyz123456';
+  assert.deepEqual(await processTelegramOutbox(db, user, outgoing.rows[0].id, token, transport), { status: 'sent', delivered: 2 });
+  assert.equal(sent.join(''), '🙂'.repeat(3000));
+  assert.equal(await db.enqueueTelegramInbound(991012, '999', '999', 'Привет'), 'duplicate');
+  assert.deepEqual(await processTelegramInbox(db, responder), { claimed: 0, completed: 0, failed: 0 });
+  assert.deepEqual(await processTelegramOutbox(db, user, outgoing.rows[0].id, token, transport), { status: 'not-claimed', delivered: 0 });
+  assert.equal(sent.length, 2);
 });
