@@ -173,3 +173,31 @@ test('Telegram webhook consumes /start token once without a SKYNET login cookie'
   assert.equal((await alice.request('/integrations/telegram/link', 'DELETE')).status, 200);
   assert.deepEqual(await (await alice.request('/integrations/telegram/link')).json(), { linked: false });
 });
+
+test('Telegram webhook queues verified text, rejects replay and does not process unlinked senders', async t => {
+  const db = await testDatabase(t);
+  const f = await appFixture(t, db);
+  const alice = f.client();
+  await alice.register('telegram-webhook-inbox');
+  await alice.login('telegram-webhook-inbox');
+  f.config.telegramWebhookSecret = 'telegram-secret-at-least-16-characters';
+  const pairing = await (await alice.request('/integrations/telegram/pairing', 'POST')).json();
+  const send = (id: number, text: string, from = 12345) => fetch(f.base + '/integrations/telegram/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': f.config.telegramWebhookSecret },
+    body: JSON.stringify({ update_id: id, message: { chat: { id: 12345, type: 'private' }, from: { id: from }, text } }),
+  });
+  assert.equal((await send(901, '/start ' + pairing.token)).status, 200);
+  assert.equal((await send(902, 'Привет', 999)).status, 403);
+  const accepted = await send(902, 'Привет');
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await accepted.json(), { ok: true, queued: true, duplicate: false });
+  const duplicate = await send(902, 'Привет');
+  assert.deepEqual(await duplicate.json(), { ok: true, queued: false, duplicate: true });
+  const owner = await db.telegramOwner('12345', '12345');
+  assert.ok(owner);
+  assert.equal((await db.telegramInbound(owner, 902))?.message_text, 'Привет');
+  assert.equal((await send(903, '/unknown')).status, 400);
+  assert.equal((await alice.request('/integrations/telegram/link', 'DELETE')).status, 200);
+  assert.equal((await send(904, 'После отвязки')).status, 403);
+});
