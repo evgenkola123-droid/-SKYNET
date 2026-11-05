@@ -72,3 +72,17 @@ test('Explicit outbox batch sends pending messages once and does not replay them
   assert.equal((await db.pendingTelegramOutbox()).length, 0);
   await assert.rejects(processTelegramOutboxBatch(db, token, transport, 11), /batch limit/);
 });
+
+test('Pending outbox listing excludes unlinked accounts and enforces bounds', async t => {
+  const { db, user } = await fixture(t);
+  const id = await db.queueTelegramReply(user, 'Не отправлять');
+  assert.deepEqual(await db.pendingTelegramOutbox(1), [{ userId: user, messageId: id }]);
+  await assert.rejects(db.pendingTelegramOutbox(0), /лимит/);
+  await assert.rejects(db.pendingTelegramOutbox(101), /лимит/);
+  await db.unlinkTelegram(user);
+  assert.deepEqual(await db.pendingTelegramOutbox(), []);
+  let calls = 0;
+  const transport = async () => { calls++; throw new Error('Should not send'); };
+  assert.deepEqual(await processTelegramOutboxBatch(db, token, transport), { claimed: 0, sent: 0, uncertain: 0 });
+  assert.equal(calls, 0);
+});
