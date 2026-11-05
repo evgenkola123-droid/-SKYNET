@@ -105,3 +105,28 @@ test('Telegram inbound queue persists messages only for verified sender and reje
   assert.equal((await db.telegramInbound(alice, 901000))?.status, 'pending');
   assert.equal(await db.telegramInbound(bob, 901000), undefined);
 });
+
+test('Telegram inbox completion atomically creates one outgoing reply', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-complete-alice', PASSWORD);
+  const pairing = await db.issueTelegramPairing(alice);
+  assert.equal(await db.consumeTelegramPairing(pairing, '321', '321'), true);
+  assert.equal(await db.enqueueTelegramInbound(99101, '321', '321', 'Вопрос'), 'accepted');
+  assert.equal(await db.claimTelegramInbound(alice, 99101), true);
+  assert.equal(await db.claimTelegramInbound(alice, 99101), false);
+  const outboxId = await db.completeTelegramInbound(alice, 99101, 'Ответ');
+  assert.equal((await db.telegramInbound(alice, 99101))?.status, 'completed');
+  assert.equal((await db.telegramOutbox(alice, outboxId))?.text, 'Ответ');
+  await assert.rejects(db.completeTelegramInbound(alice, 99101, 'Повтор'), /не находится в обработке/);
+});
+test('Telegram inbox cannot send a reply after the owner unlinks the chat', async t => {
+  const db = await testDatabase(t);
+  const alice = await register(db, 'telegram-complete-unlinked', PASSWORD);
+  const pairing = await db.issueTelegramPairing(alice);
+  assert.equal(await db.consumeTelegramPairing(pairing, '444', '444'), true);
+  assert.equal(await db.enqueueTelegramInbound(99102, '444', '444', 'Вопрос'), 'accepted');
+  assert.equal(await db.claimTelegramInbound(alice, 99102), true);
+  await db.unlinkTelegram(alice);
+  await assert.rejects(db.completeTelegramInbound(alice, 99102, 'Ответ'), /отвязан/);
+  assert.equal((await db.telegramInbound(alice, 99102))?.status, 'processing');
+});
