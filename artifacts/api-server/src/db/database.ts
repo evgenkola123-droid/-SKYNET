@@ -168,5 +168,46 @@ export class Database implements WorkspaceBackend {
       await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
     });
   }
+  async queueTelegramReply(userId: string, text: string): Promise<string> {
+    if (!text.trim() || text.length > 100000) throw new HttpError(400, 'Недопустимая длина ответа Telegram.');
+    const id = randomUUID();
+    const result = await this.driver.query(`
+      INSERT INTO telegram_outbox(id,user_id,chat_id,text)
+      SELECT $1,user_id,chat_id,$3 FROM telegram_links WHERE user_id=$2
+      RETURNING id
+    `, [id, userId, text]);
+    if (!result.rows.length) throw new HttpError(404, 'Telegram не привязан.');
+    return id;
+  }
+  async telegramOutbox(userId: string, id: string) {
+    const result = await this.driver.query(
+      'SELECT id,chat_id,text,next_chunk,status FROM telegram_outbox WHERE user_id=$1 AND id=$2',
+      [userId, id],
+    );
+    return result.rows[0] as { id: string; chat_id: string; text: string; next_chunk: number; status: string } | undefined;
+  }
+  async claimTelegramOutbox(userId: string, id: string): Promise<boolean> {
+    const result = await this.driver.query(`
+      UPDATE telegram_outbox SET status='sending',updated_at=now()
+      WHERE user_id=$1 AND id=$2 AND status='pending'
+      RETURNING id
+    `, [userId, id]);
+    return result.rows.length === 1;
+  }
+  async advanceTelegramOutbox(userId: string, id: string, nextChunk: number, complete: boolean): Promise<boolean> {
+    if (!Number.isSafeInteger(nextChunk) || nextChunk < 1) return false;
+    const result = await this.driver.query(`
+      UPDATE telegram_outbox SET next_chunk=$3,status=$4,updated_at=now()
+      WHERE user_id=$1 AND id=$2 AND status='sending' AND next_chunk=$3-1
+      RETURNING id
+    `, [userId, id, nextChunk, complete ? 'sent' : 'sending']);
+    return result.rows.length === 1;
+  }
+  async markTelegramOutboxUncertain(userId: string, id: string): Promise<void> {
+    await this.driver.query(
+      "UPDATE telegram_outbox SET status='uncertain',updated_at=now() WHERE user_id=$1 AND id=$2 AND status='sending'",
+      [userId, id],
+    );
+  }
   async close() { await this.driver.close(); }
 }
