@@ -2,11 +2,6 @@ import type { CoreModel, ModelRoute } from './types';
 
 export type CoreTaskType = 'general' | 'analysis' | 'research' | 'coding' | 'creative' | 'automation' | 'calculation' | 'text-analysis' | 'time';
 
-const demoModel: CoreModel = {
-  id: 'demo', name: 'Demo Model', provider: 'SKYNET Demo',
-  type: 'Демонстрационная', status: 'Локальная', context: '128K токенов',
-};
-
 const highRisk = /(?:юридическ|судебн|медицинск|диагноз|лекарств|финансов|инвестиц|торгов(?:ый|ого) бот|безопасност|уязвимост|налогов|договор|плат[её]ж)/i;
 const deepWork = /(?:архитектур|проектирован|отлад|рефактор|тестирован|исследован|сравнительн|проверь код|разработай|проведи анализ)/i;
 const simpleWork = /(?:переведи|исправь опечат|сократи текст|перефразируй|поздоровайся|сколько слов)/i;
@@ -35,13 +30,14 @@ export const modelRouter: ModelRouter = {
   choose(model, available) {
     return available.find((item) => item.name === model || item.id === model) ?? available[0];
   },
-  route(model, mode, taskType, available = [demoModel], message = '') {
+  route(model, mode, taskType, available = [], message = '') {
     const candidates = available.filter(item => item.id !== 'auto' && item.name !== 'Auto');
     const tier = classifyTask(taskType, mode, message);
     const ordered = [...candidates].sort((a, b) => rankModel(a) - rankModel(b));
     const selected = model === 'Auto'
-      ? (tier === 'advanced' ? ordered[ordered.length - 1] : ordered[0]) ?? demoModel
-      : candidates.find(item => item.name === model || item.id === model) ?? demoModel;
+      ? (tier === 'advanced' ? ordered[ordered.length - 1] : ordered[0])
+      : candidates.find(item => item.name === model || item.id === model);
+    if (!selected) throw new Error(model === 'Auto' ? 'Нет доступных моделей для автоматического выбора.' : 'Запрошенная модель недоступна.');
     const reason = model === 'Auto'
       ? `Auto: уровень ${tier}, модель ${selected.name}; классификация эвристическая, качество и стоимость не измерены.`
       : `Модель ${selected.name} выбрана пользователем.`;
