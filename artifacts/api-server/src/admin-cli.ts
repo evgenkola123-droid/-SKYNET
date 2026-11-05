@@ -1,3 +1,5 @@
+import { readConfig } from './config';
+import { processTelegramAiBatch } from './telegram-ai';
 import { processTelegramOutboxBatch } from './telegram-outbox';
 import { Database, postgresDriver } from './db/database';
 import { importLegacy, rollbackLegacy } from './db/legacy-migration';
@@ -30,6 +32,17 @@ try {
       sampleLimit: 20,
       note: 'Counts are bounded samples, not global queue totals. No messages were sent.',
     }));
+  } else if (command === 'telegram-ai') {
+    if (args.length !== 2 || args[0] !== '--apply' || args[1] !== '--allow-paid-api') {
+      throw new Error('telegram-ai requires --apply --allow-paid-api; model calls may incur charges');
+    }
+    if (process.env.SKYNET_ALLOW_PAID_API !== 'true') {
+      throw new Error('SKYNET_ALLOW_PAID_API=true is required; operator authorization must be obtained separately');
+    }
+    const config = readConfig(process.env);
+    if (config.authMode !== 'accounts') throw new Error('Telegram AI requires AUTH_MODE=accounts');
+    await db.ready();
+    console.log(JSON.stringify(await processTelegramAiBatch(db, config, fetch, 10)));
   } else if (command === 'telegram-deliver') {
     await db.ready();
     if (args[0] !== '--apply' || args.length !== 1) {
@@ -44,5 +57,5 @@ try {
     await db.ready();
     if (args[0] !== '--apply') throw new Error('telegram-quarantine requires --apply');
     console.log(JSON.stringify({ quarantined: await db.quarantineStaleTelegramSends() }));
-  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-deliver --apply, telegram-quarantine --apply');
+  } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-ai --apply --allow-paid-api, telegram-deliver --apply, telegram-quarantine --apply');
 } finally { await db.close(); }
