@@ -10,6 +10,7 @@ import { readConfig, type Config } from '../artifacts/api-server/src/config';
 import { createAuth } from '../artifacts/api-server/src/auth';
 import { Store } from '../artifacts/api-server/src/store';
 import { TenantStores } from '../artifacts/api-server/src/tenant-stores';
+import { AccountRegistry } from '../artifacts/api-server/src/account-registry';
 import { eventData } from '../artifacts/skynet/src/core/event-stream';
 import { contextManager } from '../artifacts/skynet/src/core/context-manager';
 
@@ -182,6 +183,31 @@ test('tenant stores isolate conversations and persist separately', () => {
     for (const invalid of ['', '../alice', 'a/b', '.', '..', 'a'.repeat(65)]) {
       assert.throws(() => tenants.forUser(invalid), /Некорректный идентификатор/);
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('account registry hashes passwords, persists identities and rejects duplicate users', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'skynet-accounts-'));
+  try {
+    const registry = new AccountRegistry(directory);
+    const alice = registry.create('alice', 'long-password-alice');
+    const bob = registry.create('bob', 'long-password-bob');
+    assert.notEqual(alice, bob);
+    assert.equal(registry.verify('alice', 'long-password-alice'), alice);
+    assert.equal(registry.verify('alice', 'incorrect-password'), undefined);
+    assert.equal(registry.verify('bob', 'long-password-bob'), bob);
+    assert.equal(registry.verify('missing', 'long-password-alice'), undefined);
+    assert.throws(() => registry.create('alice', 'another-long-password'), /занято/);
+    assert.throws(() => registry.create('../escape', 'another-long-password'), /Некорректное/);
+    assert.throws(() => registry.create('carol', 'short'), /Пароль/);
+    const raw = readFileSync(path.join(directory, 'accounts.json'), 'utf8');
+    assert.ok(!raw.includes('long-password-alice'));
+    assert.ok(!raw.includes('long-password-bob'));
+    const reopened = new AccountRegistry(directory);
+    assert.equal(reopened.verify('alice', 'long-password-alice'), alice);
+    assert.equal(reopened.verify('bob', 'long-password-bob'), bob);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
