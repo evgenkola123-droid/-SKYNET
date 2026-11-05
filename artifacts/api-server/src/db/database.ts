@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { WorkspaceState } from '../../../skynet/src/data/skynet';
 import { Store, emptyState } from '../store';
 import { migrations } from './migrations';
@@ -128,5 +128,44 @@ export class Database implements WorkspaceBackend {
     return row ? { userId: row.user_id as string, expires: Number(row.expires_at) } : undefined;
   }
   async revokeSession(tokenHash: string) { await this.driver.query('DELETE FROM sessions WHERE token_hash=$1', [tokenHash]); }
+  async issueTelegramPairing(userId: string, now = Date.now()): Promise<string> {
+    const token = randomBytes(24).toString('base64url');
+    const hash = createHash('sha256').update(token).digest('hex');
+    await this.driver.query(`
+      INSERT INTO telegram_pairing(user_id,token_hash,expires_at) VALUES ($1,$2,$3)
+      ON CONFLICT(user_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,expires_at=EXCLUDED.expires_at
+    `, [userId, hash, now + 600000]);
+    return token;
+  }
+  async consumeTelegramPairing(token: string, chatId: string, senderId: string, now = Date.now()): Promise<boolean> {
+    if (!/^[A-Za-z0-9_-]{32}$/.test(token) || !/^-?\\d{1,20}$/.test(chatId) || !/^\\d{1,20}$/.test(senderId)) return false;
+    const hash = createHash('sha256').update(token).digest('hex');
+    return this.driver.transaction(async sql => {
+      const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now]);
+      if (!rows.rows.length) return false;
+      const userId = rows.rows[0].user_id;
+      try {
+        await sql.query(`
+          INSERT INTO telegram_links(user_id,chat_id,sender_id) VALUES ($1,$2,$3)
+          ON CONFLICT(user_id) DO UPDATE SET chat_id=EXCLUDED.chat_id,sender_id=EXCLUDED.sender_id,linked_at=now()
+        `, [userId, chatId, senderId]);
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') return false;
+        throw error;
+      }
+      await sql.query('DELETE FROM telegram_pairing WHERE user_id=$1', [userId]);
+      return true;
+    });
+  }
+  async telegramLink(userId: string) {
+    const result = await this.driver.query('SELECT chat_id,sender_id FROM telegram_links WHERE user_id=$1', [userId]);
+    return result.rows[0] as { chat_id: string; sender_id: string } | undefined;
+  }
+  async unlinkTelegram(userId: string) {
+    await this.driver.transaction(async sql => {
+      await sql.query('DELETE FROM telegram_pairing WHERE user_id=$1', [userId]);
+      await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
+    });
+  }
   async close() { await this.driver.close(); }
 }
