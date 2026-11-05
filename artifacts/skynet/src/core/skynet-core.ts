@@ -134,7 +134,7 @@ export class SkynetCore {
     });
 
     const taskType = inferTaskType(request.userMessage, request.selectedMode);
-    const modelRoute = this.modelRouter.route(request.selectedModel, request.selectedMode, taskType, this.models);
+    const modelRoute = this.modelRouter.route(request.selectedModel, request.selectedMode, taskType, this.models, request.userMessage);
     this.emit(trace, onTrace, request.requestId, 'model selected', modelRoute.reason, {
       model: modelRoute.model.name,
       confidence: modelRoute.confidence,
