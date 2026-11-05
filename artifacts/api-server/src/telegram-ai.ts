@@ -19,11 +19,15 @@ export async function processTelegramAiBatch(
   limit = 10,
 ): Promise<{ claimed: number; completed: number; failed: number }> {
   if (!config.apiKey) throw new Error('ZAI_API_KEY is required for Telegram AI processing');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Telegram AI batch limit must be 1..10');
   const core = new SkynetCore({
     models: publicModels(config),
     providerManager: new ProviderManager([new ZaiProvider(config, fetchImpl)]),
   });
   return processTelegramInbox(db, async item => {
+    // Account-scoped quota shared by concurrent workers via PostgreSQL.
+    // The quota is consumed before calling the paid provider.
+    await db.rateLimit('telegram-ai:' + item.userId, 20, 3600000);
     const state = await db.read(item.userId);
     const result = await core.process({
       requestId: randomUUID(),
