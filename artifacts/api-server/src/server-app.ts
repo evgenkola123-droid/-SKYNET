@@ -76,13 +76,19 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     next();
   });
   app.use(express.json({ limit: '400kb' }));
-  // Webhook ingress is intentionally disabled until explicit account linking and
-  // delivery are implemented. Never acknowledge an update as processed.
-  app.post('/api/integrations/telegram/webhook', (req, res) => {
-    if (!config.telegramWebhookSecret) return void res.status(503).json({ error: 'Telegram не настроен.' });
+  // Only /start pairing is enabled. Other updates fail closed until message
+  // delivery and idempotency are implemented; no model calls are made here.
+  app.post('/api/integrations/telegram/webhook', async (req, res) => {
+    if (!db || !config.telegramWebhookSecret) return void res.status(503).json({ error: 'Telegram не настроен.' });
     if (!validTelegramWebhookSecret(config.telegramWebhookSecret, req.get('x-telegram-bot-api-secret-token'))) return void res.status(403).json({ error: 'Доступ запрещён.' });
-    if (!parseTelegramTextUpdate(req.body)) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
-    return void res.status(503).json({ error: 'Telegram: привязка аккаунтов и обработчик пока не включены.' });
+    const update = parseTelegramTextUpdate(req.body);
+    if (!update) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
+    const match = /^\\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
+    if (!match) return void res.status(503).json({ error: 'Обработка сообщений пока не включена.' });
+    if (update.chatId !== update.senderId) return void res.status(403).json({ error: 'Неверный отправитель.' });
+    const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId);
+    if (!linked) return void res.status(403).json({ error: 'Код привязки недействителен или истёк.' });
+    res.json({ ok: true });
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
   app.get('/api/ready', async (_req, res) => { if (db) await db.ready(); res.json({ status: 'ready', storage: db ? 'postgresql' : 'legacy-file' }); });
