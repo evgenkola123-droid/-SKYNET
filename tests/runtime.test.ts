@@ -251,3 +251,18 @@ test('HTTP review failure preserves worker result and emits review-error', async
   assert.equal(events.at(-1).message.text, 'Исходный ответ');
   assert.equal(events.at(-1).message.status, 'success');
 });
+
+test('Telegram webhook ingress fails closed without configuration or account linking', async t => {
+  const path = '/integrations/telegram/webhook';
+  const secret = 'telegram-secret-at-least-16-characters';
+  const body = { update_id: 42, message: { chat: { id: 100, type: 'private' }, from: { id: 200 }, text: 'Привет' } };
+  const unconfigured = await fixture(t);
+  assert.equal((await unconfigured.request(path, 'POST', body)).status, 503);
+  const configured = await fixture(t, successfulFetch, { telegramWebhookSecret: secret });
+  assert.equal((await configured.request(path, 'POST', body)).status, 403);
+  assert.equal((await configured.request(path, 'POST', body, { 'X-Telegram-Bot-Api-Secret-Token': 'incorrect' })).status, 403);
+  const headers = { 'X-Telegram-Bot-Api-Secret-Token': secret };
+  assert.equal((await configured.request(path, 'POST', { update_id: 42 }, headers)).status, 400);
+  assert.equal((await configured.request(path, 'POST', body, headers)).status, 503);
+  assert.equal(configured.store.read().conversations.length, 0);
+});
