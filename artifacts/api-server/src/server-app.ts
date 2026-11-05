@@ -9,6 +9,7 @@ import { Database, LegacyBackend, HttpError, postgresDriver, type Control } from
 import { register, login, sessionToken, sessionCookie, csrfFor, validCsrf, digest } from './account-auth';
 import { publicModels, ZaiProvider } from './zai-provider';
 import { SkynetCore } from '../../skynet/src/core/skynet-core';
+import { runAgentReview } from '../../skynet/src/core/agent-workflow';
 import { ProviderManager } from '../../skynet/src/core/provider-manager';
 import { toolManager } from '../../skynet/src/core/tool-manager';
 import { agents, type ChatMessage, type MemoryEntry, type WorkspaceState } from '../../skynet/src/data/skynet';
@@ -182,6 +183,8 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     const mode = b.mode || 'Обычный';
     if (!['Обычный', 'Анализ', 'Агент'].includes(mode)) throw new HttpError(400, 'Неизвестный режим.');
     if (b.agent && !agents.some(x => x.id === b.agent)) throw new HttpError(400, 'Неизвестный агент.');
+    if (b.review !== undefined && typeof b.review !== 'boolean') throw new HttpError(400, 'Некорректный параметр проверки.');
+    if (b.review && (mode !== 'Агент' || !b.agent || b.agent === 'reviewer')) throw new HttpError(400, 'Для проверки выберите рабочего агента.');
     const prepared = await change(res, (s, control) => {
       const conversation = owned(s.conversations, conversationId); expireLeases(s, control);
       const model = b.model || s.settings.model;
@@ -220,6 +223,21 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
         if (db && !await db.session(digest(session.token))) { controller.abort(); break; }
         if (chunk.response) result = chunk.response;
         if (!chunk.done) { partial = chunk.text; send({ type: 'delta', text: partial }); }
+      }
+      if (b.review && result?.status === 'success' && !controller.signal.aborted) {
+        const worker = agents.find(agent => agent.id === b.agent)!;
+        const reviewer = agents.find(agent => agent.id === 'reviewer')!;
+        const reviewed = await runAgentReview(input, worker, reviewer, async (agent, task) => {
+          if (agent.id === worker.id) return partial || result!.responseText;
+          const review = await core.process({ requestId: randomUUID(), conversationId, userMessage: task, selectedModel: prepared.model, selectedMode: 'Агент', selectedAgent: 'reviewer', conversationHistory: [], relevantMemory: [], availableAgents: [reviewer], availableTools: [], timestamp: new Date().toISOString(), signal: controller.signal });
+          if (review.status !== 'success') throw new Error('Проверяющий агент не завершил работу.');
+          return review.responseText;
+        }, controller.signal);
+        if (db && !await db.session(digest(session.token))) controller.abort();
+        if (!controller.signal.aborted) {
+          partial = reviewed.draft + '\\n\\nПроверка:\\n' + reviewed.review;
+          send({ type: 'delta', text: partial });
+        }
       }
       if (controller.signal.aborted && !res.destroyed) send({ type: 'error', error: 'Запрос остановлен или превышено время ожидания ответа.' });
       else if (result?.status === 'error') send({ type: 'error', error: result.responseText });
