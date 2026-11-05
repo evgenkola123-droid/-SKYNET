@@ -86,7 +86,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     const match = /^\\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
     if (!match) return void res.status(503).json({ error: 'Обработка сообщений пока не включена.' });
     if (update.chatId !== update.senderId) return void res.status(403).json({ error: 'Неверный отправитель.' });
-    const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId);
+    const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId, Date.now(), update.updateId);
     if (!linked) return void res.status(403).json({ error: 'Код привязки недействителен или истёк.' });
     res.json({ ok: true });
   });
