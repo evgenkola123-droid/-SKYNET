@@ -48,3 +48,26 @@ export function splitTelegramText(value: string, maxLength = 4096): string[] {
   }
   return parts;
 }
+
+/**
+ * Deliver a multi-part response sequentially. Stop immediately on failure:
+ * retrying an ambiguous network failure may duplicate a message in Telegram.
+ * The caller must persist progress before attempting a later recovery.
+ */
+export async function deliverTelegramChunks(
+  botToken: string,
+  chatId: string,
+  text: string,
+  transport: TelegramTransport,
+  signal?: AbortSignal,
+): Promise<{ ok: true; delivered: number; messageIds: number[] } | { ok: false; delivered: number; messageIds: number[]; error: TelegramDeliveryResult }> {
+  const chunks = splitTelegramText(text);
+  const messageIds: number[] = [];
+  for (const chunk of chunks) {
+    if (signal?.aborted) return { ok: false, delivered: messageIds.length, messageIds, error: { ok: false, retryable: false, status: 0, reason: 'aborted' } };
+    const result = await sendTelegramText(botToken, chatId, chunk, transport, signal);
+    if (!result.ok) return { ok: false, delivered: messageIds.length, messageIds, error: result };
+    messageIds.push(result.messageId);
+  }
+  return { ok: true, delivered: messageIds.length, messageIds };
+}
