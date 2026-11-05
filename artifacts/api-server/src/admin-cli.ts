@@ -23,6 +23,7 @@ try {
     if (!args[0] || !args[1] || args[2] !== '--apply') throw new Error('rollback-legacy <source-hash> <owner-id> --apply');
     console.log(await rollbackLegacy(db, args[0], args[1]));
   } else if (command === 'telegram-status') {
+    if (args.length) throw new Error('telegram-status takes no arguments');
     await db.ready();
     const pendingIn = await db.pendingTelegramInbound(20);
     const pendingOut = await db.pendingTelegramOutbox(20);
@@ -55,7 +56,7 @@ try {
     console.log(JSON.stringify(await processTelegramOutboxBatch(db, token, fetch, 10)));
   } else if (command === 'telegram-quarantine') {
     await db.ready();
-    if (args[0] !== '--apply') throw new Error('telegram-quarantine requires --apply');
+    if (args.length !== 1 || args[0] !== '--apply') throw new Error('telegram-quarantine requires exactly --apply');
     console.log(JSON.stringify({ quarantined: await db.quarantineStaleTelegramSends() }));
   } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-ai --apply --allow-paid-api, telegram-deliver --apply, telegram-quarantine --apply');
 } finally { await db.close(); }
