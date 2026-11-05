@@ -9,6 +9,7 @@ import { createApp } from '../artifacts/api-server/src/server-app';
 import { readConfig, type Config } from '../artifacts/api-server/src/config';
 import { createAuth } from '../artifacts/api-server/src/auth';
 import { Store } from '../artifacts/api-server/src/store';
+import { TenantStores } from '../artifacts/api-server/src/tenant-stores';
 import { eventData } from '../artifacts/skynet/src/core/event-stream';
 import { contextManager } from '../artifacts/skynet/src/core/context-manager';
 
@@ -162,4 +163,26 @@ test('session validation rejects malformed and oversized tokens', async t => {
   assert.equal(auth.authenticated('skynet_session='), false);
   const login = await f.login();
   assert.equal(auth.authenticated(login.headers.get('set-cookie')!), true);
+});
+
+test('tenant stores isolate conversations and persist separately', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'skynet-tenants-'));
+  try {
+    const tenants = new TenantStores(directory);
+    const alice = tenants.forUser('alice');
+    const bob = tenants.forUser('bob');
+    alice.update(state => { state.settings.name = 'Alice'; });
+    bob.update(state => { state.settings.name = 'Bob'; });
+    assert.equal(alice.read().settings.name, 'Alice');
+    assert.equal(bob.read().settings.name, 'Bob');
+    assert.equal(tenants.forUser('alice'), alice);
+    const reopened = new TenantStores(directory);
+    assert.equal(reopened.forUser('alice').read().settings.name, 'Alice');
+    assert.equal(reopened.forUser('bob').read().settings.name, 'Bob');
+    for (const invalid of ['', '../alice', 'a/b', '.', '..', 'a'.repeat(65)]) {
+      assert.throws(() => tenants.forUser(invalid), /Некорректный идентификатор/);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
