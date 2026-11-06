@@ -1,0 +1,28 @@
+{
+  "sourceCommit": "a4caf8008774f60c34d94a5b22f7811784e59bec",
+  "runId": 42186173043,
+  "event": "push",
+  "jobId": 127786923292,
+  "artifactId": 13488360075,
+  "checks": 615,
+  "failed": 0,
+  "load": {
+    "requests": 200,
+    "concurrency": 10,
+    "durationMs": 314,
+    "p50Ms": 13,
+    "p95Ms": 27,
+    "p99Ms": 46
+  },
+  "externalApiCalls": 0,
+  "restore": {
+    "tables": 10,
+    "fingerprintsMatch": true
+  },
+  "outage": {
+    "ready": 503,
+    "health": 200,
+    "recoveredReady": 200
+  },
+  "scope": "Isolated GitHub Actions only; not Amvera"
+}
