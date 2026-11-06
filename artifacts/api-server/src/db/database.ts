@@ -75,8 +75,8 @@ export class Database implements WorkspaceBackend {
     });
   }
   async ready() {
-    const result = await this.driver.query('SELECT max(version) AS version FROM schema_migrations');
-    if (result.rows[0]?.version !== migrations.at(-1)!.version) throw new Error('Database migrations required');
+    const result = await this.driver.query('SELECT version FROM schema_migrations ORDER BY version');
+    if (JSON.stringify(result.rows.map(row => row.version)) !== JSON.stringify(migrations.map(m => m.version))) throw new Error('Database migrations required');
   }
   async read(userId: string) {
     const { rows } = await this.driver.query('SELECT data FROM workspaces WHERE user_id=$1', [userId]);
@@ -128,6 +128,12 @@ export class Database implements WorkspaceBackend {
     return row ? { userId: row.user_id as string, expires: Number(row.expires_at) } : undefined;
   }
   async revokeSession(tokenHash: string) { await this.driver.query('DELETE FROM sessions WHERE token_hash=$1', [tokenHash]); }
+  private async telegramTransaction<T>(userId: string, fn: (sql: Sql) => Promise<T>) {
+    return this.driver.transaction(async sql => {
+      await sql.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [userId]);
+      return fn(sql);
+    });
+  }
   async issueTelegramPairing(userId: string, now = Date.now()): Promise<string> {
     const token = randomBytes(24).toString('base64url');
     const hash = createHash('sha256').update(token).digest('hex');
@@ -141,9 +147,11 @@ export class Database implements WorkspaceBackend {
     if (!/^[A-Za-z0-9_-]{32}$/.test(token) || !/^-?\d{1,20}$/.test(chatId) || !/^\d{1,20}$/.test(senderId)) return false;
     const hash = createHash('sha256').update(token).digest('hex');
     return this.driver.transaction(async sql => {
-      const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now]);
+      const rows = await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2', [hash, now]);
       if (!rows.rows.length) return false;
       const userId = rows.rows[0].user_id;
+      await sql.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [userId]);
+      if (!(await sql.query('SELECT user_id FROM telegram_pairing WHERE token_hash=$1 AND expires_at>$2 FOR UPDATE', [hash, now])).rows.length) return false;
       if (updateId !== undefined) {
         if (!Number.isSafeInteger(updateId) || updateId < 0) return false;
         const seen = await sql.query('INSERT INTO telegram_updates(update_id,chat_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING update_id', [updateId, chatId]);
@@ -163,8 +171,9 @@ export class Database implements WorkspaceBackend {
     return result.rows[0] as { chat_id: string; sender_id: string } | undefined;
   }
   async unlinkTelegram(userId: string) {
-    await this.driver.transaction(async sql => {
+    await this.telegramTransaction(userId, async sql => {
       await sql.query('DELETE FROM telegram_pairing WHERE user_id=$1', [userId]);
+      await sql.query("UPDATE telegram_inbox SET status='failed' WHERE user_id=$1 AND status IN ('pending','processing')", [userId]);
       await sql.query("UPDATE telegram_outbox SET status='failed',updated_at=now() WHERE user_id=$1 AND status='pending'", [userId]);
       await sql.query("UPDATE telegram_outbox SET status='uncertain',updated_at=now() WHERE user_id=$1 AND status='sending'", [userId]);
       await sql.query('DELETE FROM telegram_links WHERE user_id=$1', [userId]);
@@ -180,6 +189,14 @@ export class Database implements WorkspaceBackend {
         [chatId, senderId],
       );
       if (!owner.rows.length) return 'unlinked';
+      const userId = owner.rows[0].user_id;
+      await sql.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [userId]);
+      if (!(await sql.query('SELECT user_id FROM telegram_links WHERE user_id=$1 AND chat_id=$2 AND sender_id=$3', [userId, chatId, senderId])).rows.length) return 'unlinked';
+      if ((await sql.query('SELECT update_id FROM telegram_updates WHERE update_id=$1', [updateId])).rows.length) return 'duplicate';
+      const queued = await sql.query("SELECT count(*)::int AS n FROM telegram_inbox WHERE user_id=$1 AND status IN ('pending','processing')", [userId]);
+      if (queued.rows[0].n >= 100) throw new HttpError(429, 'Входящая очередь Telegram заполнена.');
+      const seen = await sql.query('INSERT INTO telegram_updates(update_id,chat_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING update_id', [updateId, chatId]);
+      if (!seen.rows.length) return 'duplicate';
       const inserted = await sql.query(`
         INSERT INTO telegram_inbox(update_id,user_id,chat_id,sender_id,message_text)
         VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING update_id
@@ -202,21 +219,25 @@ export class Database implements WorkspaceBackend {
     }));
   }
   async claimTelegramInbound(userId: string, updateId: number): Promise<boolean> {
-    const result = await this.driver.query(`
-      UPDATE telegram_inbox SET status='processing'
-      WHERE user_id=$1 AND update_id=$2 AND status='pending'
-      RETURNING update_id
-    `, [userId, updateId]);
-    return result.rows.length === 1;
+    return this.telegramTransaction(userId, async sql => {
+      const result = await sql.query(`
+        UPDATE telegram_inbox SET status='processing'
+        WHERE user_id=$1 AND update_id=$2 AND status='pending'
+        AND EXISTS (SELECT 1 FROM telegram_links l WHERE l.user_id=$1
+          AND l.chat_id=telegram_inbox.chat_id AND l.sender_id=telegram_inbox.sender_id)
+        RETURNING update_id
+      `, [userId, updateId]);
+      return result.rows.length === 1;
+    });
   }
   async completeTelegramInbound(userId: string, updateId: number, responseText: string): Promise<string> {
     if (!responseText.trim() || responseText.length > 100000) throw new HttpError(400, 'Некорректный ответ ИИ.');
-    return this.driver.transaction(async sql => {
+    return this.telegramTransaction(userId, async sql => {
       const claimed = await sql.query(
         "SELECT chat_id FROM telegram_inbox WHERE user_id=$1 AND update_id=$2 AND status='processing' FOR UPDATE",
         [userId, updateId],
       );
-      if (!claimed.rows.length) throw new HttpError(409, 'Входящее сообщение не находится в обработке.');
+      if (!claimed.rows.length) throw new HttpError(409, 'Telegram был отвязан или входящее сообщение не находится в обработке.');
       const linked = await sql.query(
         'SELECT chat_id FROM telegram_links WHERE user_id=$1 AND chat_id=$2',
         [userId, claimed.rows[0].chat_id],
@@ -321,3 +342,4 @@ export class Database implements WorkspaceBackend {
   }
   async close() { await this.driver.close(); }
 }
+

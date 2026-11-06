@@ -23,6 +23,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   const telegramWebhookSecret = env.TELEGRAM_WEBHOOK_SECRET || '';
   if (telegramWebhookSecret && (telegramWebhookSecret.length < 16 || telegramWebhookSecret.length > 256 || !/^[A-Za-z0-9_-]+$/.test(telegramWebhookSecret))) throw new Error('TELEGRAM_WEBHOOK_SECRET: 16–256 символов A-Z, a-z, 0-9, _ или -.');
   return {
+    aiRequirePermit: env.NODE_ENV === 'production' || env.ZAI_REQUIRE_PERMIT === 'true',
     telegramWebhookSecret,
     authMode, databaseUrl, proxyHops, publicOrigin, registrationOpen: env.REGISTRATION_OPEN === 'true',
     sessionTtlMs: 7 * 86400000,
@@ -34,3 +35,4 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     maxTokens: Math.max(128, Math.min(8192, Number(env.ZAI_MAX_TOKENS) || 4096)),
   };
 }
+

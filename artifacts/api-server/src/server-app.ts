@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import type { Config } from './config';
+import { providerAuthorization } from './ai-test-permit';
 import { createAuth } from './auth';
 import { Store } from './store';
 import { Database, LegacyBackend, HttpError, postgresDriver, type Control } from './db/database';
@@ -254,7 +255,7 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     }, 5000);
     let partial = ''; let result: CoreResponse | undefined; const trace: CoreTraceEntry[] = [];
     try {
-      const core = new SkynetCore({ models: publicModels(config), providerManager: new ProviderManager([new ZaiProvider(config, fetchImpl)]) });
+      const core = new SkynetCore({ models: publicModels(config), providerManager: new ProviderManager([new ZaiProvider(config, fetchImpl, providerAuthorization(db, config, ownerId))]) });
       for await (const chunk of core.stream({ requestId, conversationId, userMessage: input, selectedModel: prepared.model, selectedMode: mode, selectedAgent: b.agent, conversationHistory: prepared.history, relevantMemory: prepared.memory, availableAgents: agents, availableTools: toolManager.list(), timestamp: user.time, signal: controller.signal, fileContext: prepared.fileContext }, entry => { trace.push(entry); })) {
         if (db && !await db.session(digest(session.token))) { controller.abort(); break; }
         if (chunk.response) result = chunk.response;
@@ -311,3 +312,4 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
   });
   return app;
 }
+

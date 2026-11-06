@@ -1,3 +1,4 @@
+import { issueAiTestPermit, parseTelegramAiArgs } from './ai-test-permit';
 import { readConfig } from './config';
 import { processTelegramAiBatch } from './telegram-ai';
 import { processTelegramOutboxBatch } from './telegram-outbox';
@@ -34,9 +35,7 @@ try {
       note: 'Counts are bounded samples, not global queue totals. No messages were sent.',
     }));
   } else if (command === 'telegram-ai') {
-    if (args.length !== 2 || args[0] !== '--apply' || args[1] !== '--allow-paid-api') {
-      throw new Error('telegram-ai requires --apply --allow-paid-api; model calls may incur charges');
-    }
+    const limit = parseTelegramAiArgs(args);
     if (process.env.SKYNET_ALLOW_PAID_API !== 'true') {
       throw new Error('SKYNET_ALLOW_PAID_API=true is required; operator authorization must be obtained separately');
     }
@@ -44,7 +43,18 @@ try {
     if (!config.apiKey) throw new Error('ZAI_API_KEY is required for Telegram AI');
     if (config.authMode !== 'accounts') throw new Error('Telegram AI requires AUTH_MODE=accounts');
     await db.ready();
-    console.log(JSON.stringify(await processTelegramAiBatch(db, config, fetch, 10)));
+    console.log(JSON.stringify(await processTelegramAiBatch(db, { ...config, aiRequirePermit: true }, fetch, limit)));
+  } else if (command === 'ai-permit-status') {
+    if (args.length) throw new Error('ai-permit-status takes no arguments');
+    await db.ready();
+    console.log(JSON.stringify((await db.driver.query('SELECT user_id,model,max_tokens,created_at,used_at,request_id FROM ai_test_permit')).rows));
+  } else if (command === 'ai-authorize-once') {
+    if (args.length !== 3 || args[2] !== '--apply') throw new Error('ai-authorize-once <owner-id> <model> --apply; requires confirmed unused owner authorization');
+    const config = readConfig();
+    if (!config.models.includes(args[1])) throw new Error('Model is not enabled');
+    await db.ready();
+    await issueAiTestPermit(db, args[0], args[1], config.maxTokens);
+    console.log('Single-use test permit created; no API request made');
   } else if (command === 'telegram-deliver') {
     await db.ready();
     if (args[0] !== '--apply' || args.length !== 1) {
@@ -61,3 +71,4 @@ try {
     console.log(JSON.stringify({ quarantined: await db.quarantineStaleTelegramSends() }));
   } else throw new Error('Commands: migrate, create-user, import-legacy, rollback-legacy, telegram-status, telegram-ai --apply --allow-paid-api, telegram-deliver --apply, telegram-quarantine --apply');
 } finally { await db.close(); }
+

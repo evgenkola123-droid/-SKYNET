@@ -81,4 +81,20 @@ export const migrations = [{
     );
     CREATE INDEX telegram_inbox_pending ON telegram_inbox(status,created_at);
   `,
+}, {
+  version: 6,
+  sql: `
+    INSERT INTO telegram_updates(update_id,chat_id)
+      SELECT update_id,chat_id FROM telegram_inbox ON CONFLICT DO NOTHING;
+    CREATE TABLE ai_test_permit (
+      singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+      user_id uuid NOT NULL REFERENCES accounts(id),
+      model text NOT NULL,
+      max_tokens integer NOT NULL CHECK(max_tokens BETWEEN 128 AND 8192),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      used_at timestamptz,
+      request_id text
+    );
+  `,
 }];
+

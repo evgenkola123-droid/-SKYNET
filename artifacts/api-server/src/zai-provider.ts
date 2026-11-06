@@ -16,7 +16,7 @@ export function providerError(status: number, code?: unknown): string {
 }
 export class ZaiProvider implements AIProvider {
   readonly name = 'Z.ai';
-  constructor(private config: Config, private fetchImpl: typeof fetch = fetch) {}
+  constructor(private config: Config, private fetchImpl: typeof fetch = fetch, private authorize?: (model: string, requestId: string) => Promise<void>) {}
   async getModels() { return publicModels(this.config); }
   async healthCheck() { return { ok: !!this.config.apiKey, provider: this.name }; }
   async generate(request: ProviderRequest) { let text = ''; for await (const chunk of this.stream(request)) text = chunk.text; return { text }; }
@@ -24,12 +24,17 @@ export class ZaiProvider implements AIProvider {
     if (!this.config.apiKey) throw new Error('В Amvera не задан секрет ZAI_API_KEY.');
     const model = request.model.id === 'auto' ? this.config.model : request.model.id;
     if (!this.config.models.includes(model)) throw new Error('Выбранная модель не разрешена настройками сервера.');
-    const signal = request.request.signal;
+    const timeout = AbortSignal.timeout(this.config.timeoutMs);
+    const signal = request.request.signal ? AbortSignal.any([request.request.signal, timeout]) : timeout;
+    if (signal.aborted) throw new Error('Запрос остановлен до обращения к Z.ai.');
     const body = {
       model, messages: request.context.messages, stream: true, max_tokens: this.config.maxTokens,
       ...(model === 'glm-4.7' || model === 'glm-4.6' ? { thinking: { type: request.request.selectedMode === 'Анализ' ? 'enabled' : 'disabled' } } : {}),
     };
     let response: Response;
+    if (this.config.aiRequirePermit && !this.authorize) throw new Error('Разрешение на одиночный вызов ИИ не настроено.');
+    await this.authorize?.(model, request.request.requestId);
+    if (signal.aborted) throw new Error('Запрос остановлен до обращения к Z.ai.');
     try {
       response = await this.fetchImpl(`${this.config.apiBase}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${this.config.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     } catch (error) {

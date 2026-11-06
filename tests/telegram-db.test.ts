@@ -128,7 +128,7 @@ test('Telegram inbox cannot send a reply after the owner unlinks the chat', asyn
   assert.equal(await db.claimTelegramInbound(alice, 99102), true);
   await db.unlinkTelegram(alice);
   await assert.rejects(db.completeTelegramInbound(alice, 99102, 'Ответ'), /отвязан/);
-  assert.equal((await db.telegramInbound(alice, 99102))?.status, 'processing');
+  assert.equal((await db.telegramInbound(alice, 99102))?.status, 'failed');
 });
 
 test('Unlink cancels pending Telegram deliveries and blocks future claims', async t => {
@@ -183,3 +183,4 @@ test('Telegram AI hourly quota blocks the 21st request for the same account', as
   const other = await register(db, 'telegram-ai-quota-other', PASSWORD);
   await db.rateLimit('telegram-ai:' + other, 20, 3600000);
 });
+

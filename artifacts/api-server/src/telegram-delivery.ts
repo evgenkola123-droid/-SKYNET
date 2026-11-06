@@ -15,12 +15,15 @@ export async function sendTelegramText(
   if (!/^-?\d{1,20}$/.test(chatId) || !text.trim() || text.length > 4096) {
     return { ok: false, retryable: false, status: 0, reason: 'invalid-message' };
   }
+  const timeout = AbortSignal.timeout(30000);
+  const boundedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  if (boundedSignal.aborted) return { ok: false, retryable: false, status: 0, reason: 'aborted' };
   try {
     const response = await transport('https://api.telegram.org/bot' + botToken + '/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-      signal,
+      signal: boundedSignal,
     });
     if (!response.ok) {
       return { ok: false, retryable: response.status === 429 || response.status >= 500, status: response.status, reason: 'telegram-http-error' };
@@ -76,3 +79,4 @@ export async function deliverTelegramChunks(
   }
   return { ok: true, delivered: messageIds.length, messageIds };
 }
+
