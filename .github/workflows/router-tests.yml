@@ -51,10 +51,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           docker run --rm --network host -e DATABASE_URL="$TEST_DATABASE_URL" skynet-ci node artifacts/api-server/dist/admin-cli.mjs migrate
-          docker run -d --name skynet-ci-app --network host -e DATABASE_URL="$TEST_DATABASE_URL" -e AUTH_MODE=accounts -e REGISTRATION_OPEN=true -e TELEGRAM_WEBHOOK_SECRET=ci-fixture-webhook-secret skynet-ci
+          docker run -d --name skynet-ci-app --network host -e DATABASE_URL="$TEST_DATABASE_URL" -e AUTH_MODE=accounts -e REGISTRATION_OPEN=true -e TELEGRAM_WEBHOOK_SECRET=ci-fixture-webhook-secret -e TELEGRAM_BOT_USERNAME=skynet_ci_bot skynet-ci
           for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:3000/api/ready; then break; fi; sleep 1; done
           node scripts/container-smoke.mjs
           test "$(docker exec skynet-ci-app id -u)" != "0"
+      - name: Browser acceptance with mobile and desktop viewports
+        if: github.event_name == 'push'
+        run: |
+          export CHROME_BIN="$(command -v google-chrome)"
+          export BROWSER_RESULTS_DIR="$RUNNER_TEMP/skynet-browser"
+          node scripts/browser-acceptance.mjs
       - name: PostgreSQL backup restore and network recovery
         if: github.event_name == 'push'
         env:
@@ -81,3 +87,8 @@ jobs:
         with:
           name: container-acceptance
           path: /tmp/skynet-container-result.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && always()
+        with:
+          name: browser-acceptance
+          path: ${{ runner.temp }}/skynet-browser

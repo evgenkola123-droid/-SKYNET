@@ -152,7 +152,12 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     await db.rateLimit('telegram-pairing:' + res.locals.userId, 5, 3600000);
     const token = await db.issueTelegramPairing(res.locals.userId);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ token, expiresInSeconds: 600, instruction: 'Отправьте боту команду /start с этим токеном. Привязка заработает после включения обработчика Telegram.' });
+    res.json({
+      token,
+      expiresInSeconds: 600,
+      instruction: 'Отправьте боту команду /start с этим кодом в личном чате.',
+      ...(config.telegramBotUsername && { startUrl: `https://t.me/${config.telegramBotUsername}?start=${token}` }),
+    });
   });
   app.delete('/api/integrations/telegram/link', async (_req, res) => {
     if (!db) throw new HttpError(503, 'Для Telegram требуется режим accounts и PostgreSQL.');
