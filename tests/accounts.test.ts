@@ -169,7 +169,7 @@ test('Telegram webhook consumes /start token once without a SKYNET login cookie'
   const unlinked = await send(update('hello'));
   assert.equal(unlinked.status, 200);
   assert.match((await unlinked.json()).text, /Для привязки/);
-  assert.equal(await db.telegramOwner('12345', '12345'), null);
+  assert.equal(await db.telegramOwner('12345', '12345'), undefined);
   assert.equal((await send(update('/start ' + pairing.token))).status, 200);
   const reused = await send(update('/start ' + pairing.token));
   assert.equal(reused.status, 200);
@@ -209,5 +209,5 @@ test('Telegram webhook queues verified text, rejects replay and does not process
   const detached = await send(904, 'После отвязки');
   assert.equal(detached.status, 200);
   assert.match((await detached.json()).text, /Для привязки/);
-  assert.equal(await db.telegramOwner('12345', '12345'), null);
+  assert.equal(await db.telegramOwner('12345', '12345'), undefined);
 });
