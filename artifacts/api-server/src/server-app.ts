@@ -85,14 +85,17 @@ export function createApp(config: Config, supplied?: Store | Database, fetchImpl
     if (!update) return void res.status(400).json({ error: 'Неподдерживаемое сообщение Telegram.' });
     const match = /^\/start ([A-Za-z0-9_-]{32})$/.exec(update.text);
     if (update.chatId !== update.senderId) return void res.status(403).json({ error: 'Неверный отправитель.' });
+    const reply = (text: string) => res.json({ method: 'sendMessage', chat_id: update.chatId, text, link_preview_options: { is_disabled: true } });
+    const guidance = 'Для привязки откройте SKYNET → Настройки → Telegram → Получить код привязки → Открыть Telegram. Затем нажмите Старт. ' + (config.publicOrigin || '') + '/settings';
+    if (update.text === '/start' || update.text === '/help') return void reply(guidance);
     if (match) {
       const linked = await db.consumeTelegramPairing(match[1], update.chatId, update.senderId, Date.now(), update.updateId);
-      if (!linked) return void res.status(403).json({ error: 'Код привязки недействителен или истёк.' });
-      return void res.json({ ok: true, linked: true });
+      if (!linked) return void reply('Код привязки недействителен или истёк. Получите новый код в настройках SKYNET.');
+      return void reply('Telegram привязан к вашему аккаунту SKYNET.');
     }
-    if (update.text.startsWith('/')) return void res.status(400).json({ error: 'Неизвестная команда Telegram.' });
+    if (update.text.startsWith('/')) return void reply('Неизвестная команда. ' + guidance);
     const accepted = await db.enqueueTelegramInbound(update.updateId, update.chatId, update.senderId, update.text);
-    if (accepted === 'unlinked') return void res.status(403).json({ error: 'Telegram не привязан к аккаунту.' });
+    if (accepted === 'unlinked') return void reply('Telegram пока не привязан. ' + guidance);
     res.json({ ok: true, queued: accepted === 'accepted', duplicate: accepted === 'duplicate' });
   });
   app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
