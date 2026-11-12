@@ -1,0 +1,193 @@
+Extracted from GitHub Actions logs; not a reconstruction of unavailable local logs.
+Source: https://github.com/evgenkola123-droid/-SKYNET/actions/runs/42186173043
+
+2026-11-06T08:14:42.2725869Z # Subtest: HTTP accounts: register, unique login, CSRF, revoke, expiry and session continuity across app instances
+2026-11-06T08:14:42.2734856Z ok 1 - HTTP accounts: register, unique login, CSRF, revoke, expiry and session continuity across app instances
+2026-11-06T08:14:42.6866303Z # Subtest: all resources and stream context belong to the authenticated owner; forged userId is ignored
+2026-11-06T08:14:42.6868311Z ok 2 - all resources and stream context belong to the authenticated owner; forged userId is ignored
+2026-11-06T08:14:43.2635775Z # Subtest: parallel writes and chat reservations serialize across two server instances
+2026-11-06T08:14:43.2639999Z ok 3 - parallel writes and chat reservations serialize across two server instances
+2026-11-06T08:14:43.9074082Z # Subtest: login throttling is shared across instances; registration can be disabled
+2026-11-06T08:14:43.9076106Z ok 4 - login throttling is shared across instances; registration can be disabled
+2026-11-06T08:14:44.2148760Z # Subtest: database failure is fail-closed with sanitized errors and no fallback to shared files
+2026-11-06T08:14:44.2153757Z ok 5 - database failure is fail-closed with sanitized errors and no fallback to shared files
+2026-11-06T08:14:44.5698301Z # Subtest: legacy migration has dry-run, exact backup, repeat safety, rollback and changed-data guard
+2026-11-06T08:14:44.5700333Z ok 6 - legacy migration has dry-run, exact backup, repeat safety, rollback and changed-data guard
+2026-11-06T08:14:44.8192856Z # Subtest: logout during streaming revokes session and stops subsequent output
+2026-11-06T08:14:44.8194718Z ok 7 - logout during streaming revokes session and stops subsequent output
+2026-11-06T08:14:45.1595301Z # Subtest: Telegram pairing API requires authenticated owner, CSRF and configured webhook secret
+2026-11-06T08:14:45.1597370Z ok 8 - Telegram pairing API requires authenticated owner, CSRF and configured webhook secret
+2026-11-06T08:14:45.4115029Z # Subtest: Telegram webhook consumes /start token once without a SKYNET login cookie
+2026-11-06T08:14:45.4116392Z ok 9 - Telegram webhook consumes /start token once without a SKYNET login cookie
+2026-11-06T08:14:45.6513877Z # Subtest: Telegram webhook queues verified text, rejects replay and does not process unlinked senders
+2026-11-06T08:14:45.6518417Z ok 10 - Telegram webhook queues verified text, rejects replay and does not process unlinked senders
+2026-11-06T08:14:45.7205036Z # Subtest: agent catalog has one unique template for each published agent
+2026-11-06T08:14:45.7214597Z ok 11 - agent catalog has one unique template for each published agent
+2026-11-06T08:14:45.7216991Z # Subtest: unknown and absent agent cannot obtain tools
+2026-11-06T08:14:45.7217861Z ok 12 - unknown and absent agent cannot obtain tools
+2026-11-06T08:14:45.7249480Z # Subtest: coding agent cannot use time tool but can use calculator
+2026-11-06T08:14:45.7250826Z ok 13 - coding agent cannot use time tool but can use calculator
+2026-11-06T08:14:45.7255407Z # Subtest: reviewer role has instructions and only permitted tools
+2026-11-06T08:14:45.7256684Z ok 14 - reviewer role has instructions and only permitted tools
+2026-11-06T08:14:45.7260559Z # Subtest: agent router never selects an unavailable role
+2026-11-06T08:14:45.7261699Z ok 15 - agent router never selects an unavailable role
+2026-11-06T08:14:45.7265434Z # Subtest: agent router uses a registered agent instance
+2026-11-06T08:14:45.7266546Z ok 16 - agent router uses a registered agent instance
+2026-11-06T08:14:45.7270400Z # Subtest: worker then reviewer execute in order with original task and draft
+2026-11-06T08:14:45.7271893Z ok 17 - worker then reviewer execute in order with original task and draft
+2026-11-06T08:14:45.7276008Z # Subtest: workflow refuses unknown worker or missing reviewer
+2026-11-06T08:14:45.7277281Z ok 18 - workflow refuses unknown worker or missing reviewer
+2026-11-06T08:14:45.7314544Z # Subtest: workflow stops on empty worker result without calling reviewer
+2026-11-06T08:14:45.7316491Z ok 19 - workflow stops on empty worker result without calling reviewer
+2026-11-06T08:14:45.7323685Z # Subtest: workflow cancellation after worker prevents reviewer execution
+2026-11-06T08:14:45.7327438Z ok 20 - workflow cancellation after worker prevents reviewer execution
+2026-11-06T08:14:45.7331268Z # Subtest: workflow cancellation before start invokes no agents
+2026-11-06T08:14:45.7332469Z ok 21 - workflow cancellation before start invokes no agents
+2026-11-06T08:14:45.9655434Z # Subtest: Single test permit is owner/model/token scoped, atomic across instances and non-renewable
+2026-11-06T08:14:45.9657279Z ok 22 - Single test permit is owner/model/token scoped, atomic across instances and non-renewable
+2026-11-06T08:14:46.3980606Z # Subtest: One permit covers HTTP reviewer and Telegram together; second network call never occurs
+2026-11-06T08:14:46.3994872Z ok 23 - One permit covers HTTP reviewer and Telegram together; second network call never occurs
+2026-11-06T08:14:46.5470920Z # Subtest: Network failure and timeout consume the sole permit without retry
+2026-11-06T08:14:46.5472068Z ok 24 - Network failure and timeout consume the sole permit without retry
+2026-11-06T08:14:46.5474830Z # Subtest: Production cannot disable single-call guard; operator CLI requires explicit limit one
+2026-11-06T08:14:46.5475651Z ok 25 - Production cannot disable single-call guard; operator CLI requires explicit limit one
+2026-11-06T08:14:46.7725473Z # Subtest: AUDIT: stale inbound selection cannot claim after unlink
+2026-11-06T08:14:46.7754697Z ok 26 - AUDIT: stale inbound selection cannot claim after unlink
+2026-11-06T08:14:46.8796859Z # Subtest: AUDIT: relinking same chat must not resurrect queued requests
+2026-11-06T08:14:46.8819214Z ok 27 - AUDIT: relinking same chat must not resurrect queued requests
+2026-11-06T08:14:46.9757941Z # Subtest: AUDIT: pairing and inbox share replay protection
+2026-11-06T08:14:46.9758826Z ok 28 - AUDIT: pairing and inbox share replay protection
+2026-11-06T08:14:47.4749134Z # Subtest: AUDIT: authenticated Telegram ingress has a bounded pending queue
+2026-11-06T08:14:47.4750816Z ok 29 - AUDIT: authenticated Telegram ingress has a bounded pending queue
+2026-11-06T08:14:47.5679055Z # Subtest: AUDIT: readiness rejects a missing intermediate migration
+2026-11-06T08:14:47.5680428Z ok 30 - AUDIT: readiness rejects a missing intermediate migration
+2026-11-06T08:14:47.7212938Z # Subtest: AUDIT: Telegram AI supplies a bounded abort signal to the provider
+2026-11-06T08:14:47.7221739Z ok 31 - AUDIT: Telegram AI supplies a bounded abort signal to the provider
+2026-11-06T08:14:48.4492895Z # Subtest: password auth fails closed, protects data, rejects cross-site writes and invalidates on password change
+2026-11-06T08:14:48.4495365Z ok 32 - password auth fails closed, protects data, rejects cross-site writes and invalidates on password change
+2026-11-06T08:14:48.6569675Z # Subtest: chat streams split UTF-8, sends history, selected files and memory, persists after restart
+2026-11-06T08:14:48.6595082Z ok 33 - chat streams split UTF-8, sends history, selected files and memory, persists after restart
+2026-11-06T08:14:48.7899908Z # Subtest: provider errors are visible and saved without raw upstream details or demo fallback
+2026-11-06T08:14:48.7934903Z ok 34 - provider errors are visible and saved without raw upstream details or demo fallback
+2026-11-06T08:14:48.9440834Z # Subtest: missing API key and invalid inputs fail before adding a user message
+2026-11-06T08:14:48.9448199Z ok 35 - missing API key and invalid inputs fail before adding a user message
+2026-11-06T08:14:49.0844923Z # Subtest: partial response survives a disconnected upstream and is not marked successful
+2026-11-06T08:14:49.0845699Z ok 36 - partial response survives a disconnected upstream and is not marked successful
+2026-11-06T08:14:49.2603653Z # Subtest: timeout aborts the upstream and releases the conversation lock
+2026-11-06T08:14:49.2605186Z ok 37 - timeout aborts the upstream and releases the conversation lock
+2026-11-06T08:14:49.4094354Z # Subtest: client cancellation aborts generation and saves the received partial answer
+2026-11-06T08:14:49.4114610Z ok 38 - client cancellation aborts generation and saves the received partial answer
+2026-11-06T08:14:49.4134600Z # Subtest: context truncation preserves the latest user message, and corrupt storage is never overwritten
+2026-11-06T08:14:49.4136224Z ok 39 - context truncation preserves the latest user message, and corrupt storage is never overwritten
+2026-11-06T08:14:49.6255360Z # Subtest: Auto routing selects economy and advanced Z.ai models in real HTTP chat flow
+2026-11-06T08:14:49.6273690Z ok 40 - Auto routing selects economy and advanced Z.ai models in real HTTP chat flow
+2026-11-06T08:14:50.0314651Z # Subtest: session validation rejects malformed and oversized tokens
+2026-11-06T08:14:50.0319515Z ok 41 - session validation rejects malformed and oversized tokens
+2026-11-06T08:14:50.0326100Z # Subtest: tenant stores isolate conversations and persist separately
+2026-11-06T08:14:50.0327323Z ok 42 - tenant stores isolate conversations and persist separately
+2026-11-06T08:14:50.0331991Z # Subtest: account registry hashes passwords, persists identities and rejects duplicate users
+2026-11-06T08:14:50.0333738Z ok 43 - account registry hashes passwords, persists identities and rejects duplicate users
+2026-11-06T08:14:50.1502812Z # Subtest: HTTP agent review runs two model calls and saves reviewed answer
+2026-11-06T08:14:50.1504563Z ok 44 - HTTP agent review runs two model calls and saves reviewed answer
+2026-11-06T08:14:50.2700047Z # Subtest: HTTP review validation rejects unsupported modes before persistence
+2026-11-06T08:14:50.2701849Z ok 45 - HTTP review validation rejects unsupported modes before persistence
+2026-11-06T08:14:50.3943843Z # Subtest: HTTP review failure preserves worker result and emits review-error
+2026-11-06T08:14:50.3945957Z ok 46 - HTTP review failure preserves worker result and emits review-error
+2026-11-06T08:14:50.4788452Z # Subtest: Telegram webhook ingress stays disabled in legacy-file mode even with a secret
+2026-11-06T08:14:50.4796247Z ok 47 - Telegram webhook ingress stays disabled in legacy-file mode even with a secret
+2026-11-06T08:14:50.7692265Z # Subtest: PostgreSQL Telegram pairing: one-time, expiry, owner isolation and unlink
+2026-11-06T08:14:50.7697462Z ok 48 - PostgreSQL Telegram pairing: one-time, expiry, owner isolation and unlink
+2026-11-06T08:14:50.8739613Z # Subtest: PostgreSQL Telegram pairing: issuing a new token invalidates the old one
+2026-11-06T08:14:50.8748742Z ok 49 - PostgreSQL Telegram pairing: issuing a new token invalidates the old one
+2026-11-06T08:14:51.0245278Z # Subtest: Telegram pairing update IDs cannot be replayed against a different owner
+2026-11-06T08:14:51.0285874Z ok 50 - Telegram pairing update IDs cannot be replayed against a different owner
+2026-11-06T08:14:51.2292117Z # Subtest: Telegram outbox is durable, owner-scoped and prevents concurrent claims
+2026-11-06T08:14:51.2293632Z ok 51 - Telegram outbox is durable, owner-scoped and prevents concurrent claims
+2026-11-06T08:14:51.3276694Z # Subtest: Telegram outbox can mark ambiguous delivery without unsafe retry
+2026-11-06T08:14:51.3278168Z ok 52 - Telegram outbox can mark ambiguous delivery without unsafe retry
+2026-11-06T08:14:51.4731763Z # Subtest: Telegram sender resolution is private and update replay is rejected
+2026-11-06T08:14:51.4733036Z ok 53 - Telegram sender resolution is private and update replay is rejected
+2026-11-06T08:14:51.6181083Z # Subtest: Telegram inbound queue persists messages only for verified sender and rejects replay
+2026-11-06T08:14:51.6182521Z ok 54 - Telegram inbound queue persists messages only for verified sender and rejects replay
+2026-11-06T08:14:51.7264977Z # Subtest: Telegram inbox completion atomically creates one outgoing reply
+2026-11-06T08:14:51.7266004Z ok 55 - Telegram inbox completion atomically creates one outgoing reply
+2026-11-06T08:14:51.8253697Z # Subtest: Telegram inbox cannot send a reply after the owner unlinks the chat
+2026-11-06T08:14:51.8256278Z ok 56 - Telegram inbox cannot send a reply after the owner unlinks the chat
+2026-11-06T08:14:51.9193838Z # Subtest: Unlink cancels pending Telegram deliveries and blocks future claims
+2026-11-06T08:14:51.9195679Z ok 57 - Unlink cancels pending Telegram deliveries and blocks future claims
+2026-11-06T08:14:52.0201853Z # Subtest: Unlink parks in-flight Telegram delivery without retrying it
+2026-11-06T08:14:52.0204964Z ok 58 - Unlink parks in-flight Telegram delivery without retrying it
+2026-11-06T08:14:52.1318938Z # Subtest: Stale Telegram sends are quarantined without resending or touching fresh claims
+2026-11-06T08:14:52.1320057Z ok 59 - Stale Telegram sends are quarantined without resending or touching fresh claims
+2026-11-06T08:14:52.3064267Z # Subtest: Telegram AI hourly quota blocks the 21st request for the same account
+2026-11-06T08:14:52.3065922Z ok 60 - Telegram AI hourly quota blocks the 21st request for the same account
+2026-11-06T08:14:52.4023012Z # Subtest: Telegram delivery sends only intended chat and text with no formatting
+2026-11-06T08:14:52.4044594Z ok 61 - Telegram delivery sends only intended chat and text with no formatting
+2026-11-06T08:14:52.4073902Z # Subtest: Telegram delivery rejects invalid inputs without any network calls
+2026-11-06T08:14:52.4075722Z ok 62 - Telegram delivery rejects invalid inputs without any network calls
+2026-11-06T08:14:52.4079553Z # Subtest: Telegram delivery distinguishes retryable and permanent errors
+2026-11-06T08:14:52.4080804Z ok 63 - Telegram delivery distinguishes retryable and permanent errors
+2026-11-06T08:14:52.4084456Z # Subtest: Telegram long replies are split without losing Unicode characters
+2026-11-06T08:14:52.4085709Z ok 64 - Telegram long replies are split without losing Unicode characters
+2026-11-06T08:14:52.4089198Z # Subtest: Telegram multi-part delivery stops on failure and reports delivered chunks
+2026-11-06T08:14:52.4090636Z ok 65 - Telegram multi-part delivery stops on failure and reports delivered chunks
+2026-11-06T08:14:52.4164601Z # Subtest: Telegram delivery never sends after cancellation and handles empty text
+2026-11-06T08:14:52.4176532Z ok 66 - Telegram delivery never sends after cancellation and handles empty text
+2026-11-06T08:14:52.4197724Z # Subtest: Telegram Unicode splitting never exceeds sendMessage length for emoji
+2026-11-06T08:14:52.4199028Z ok 67 - Telegram Unicode splitting never exceeds sendMessage length for emoji
+2026-11-06T08:14:52.6512666Z # Subtest: Telegram inbox processor generates exactly one owner-scoped outgoing reply
+2026-11-06T08:14:52.6516369Z ok 68 - Telegram inbox processor generates exactly one owner-scoped outgoing reply
+2026-11-06T08:14:52.7572637Z # Subtest: Telegram inbox processor isolates failed AI responses and never retries automatically
+2026-11-06T08:14:52.7582635Z ok 69 - Telegram inbox processor isolates failed AI responses and never retries automatically
+2026-11-06T08:14:52.9247012Z # Subtest: Telegram inbound to response to outgoing transport completes exactly once without external API
+2026-11-06T08:14:52.9266402Z ok 70 - Telegram inbound to response to outgoing transport completes exactly once without external API
+2026-11-06T08:14:53.0742330Z # Subtest: Telegram inbox does not count completion when account unlinks during AI response
+2026-11-06T08:14:53.0744482Z ok 71 - Telegram inbox does not count completion when account unlinks during AI response
+2026-11-06T08:14:53.1863109Z # Subtest: Telegram inbox rejects empty AI answer without creating an outgoing message or retrying
+2026-11-06T08:14:53.1865557Z ok 72 - Telegram inbox rejects empty AI answer without creating an outgoing message or retrying
+2026-11-06T08:14:53.3001716Z # Subtest: Concurrent Telegram inbox workers claim each update exactly once
+2026-11-06T08:14:53.3003355Z ok 73 - Concurrent Telegram inbox workers claim each update exactly once
+2026-11-06T08:14:53.3655182Z # Subtest: Telegram pairing is one-time, expires and binds to its issuing owner
+2026-11-06T08:14:53.3664708Z ok 74 - Telegram pairing is one-time, expires and binds to its issuing owner
+2026-11-06T08:14:53.3676286Z # Subtest: Telegram pairing rejects expired tokens and cross-account chat takeover
+2026-11-06T08:14:53.3677865Z ok 75 - Telegram pairing rejects expired tokens and cross-account chat takeover
+2026-11-06T08:14:53.6289686Z # Subtest: Telegram outbox worker sends all chunks and persists completion
+2026-11-06T08:14:53.6311361Z ok 76 - Telegram outbox worker sends all chunks and persists completion
+2026-11-06T08:14:53.7636755Z # Subtest: Telegram outbox worker parks failed delivery and never duplicates it automatically
+2026-11-06T08:14:53.7639087Z ok 77 - Telegram outbox worker parks failed delivery and never duplicates it automatically
+2026-11-06T08:14:53.8830615Z # Subtest: Telegram outbox worker stops remaining chunks when user unlinks mid-send
+2026-11-06T08:14:53.8844419Z ok 78 - Telegram outbox worker stops remaining chunks when user unlinks mid-send
+2026-11-06T08:14:54.0073843Z # Subtest: Explicit outbox batch sends pending messages once and does not replay them
+2026-11-06T08:14:54.0075674Z ok 79 - Explicit outbox batch sends pending messages once and does not replay them
+2026-11-06T08:14:54.1086486Z # Subtest: Pending outbox listing excludes unlinked accounts and enforces bounds
+2026-11-06T08:14:54.1087707Z ok 80 - Pending outbox listing excludes unlinked accounts and enforces bounds
+2026-11-06T08:14:54.1745244Z # Subtest: Telegram webhook secret fails closed and only accepts exact secret
+2026-11-06T08:14:54.1771696Z ok 81 - Telegram webhook secret fails closed and only accepts exact secret
+2026-11-06T08:14:54.1806161Z # Subtest: Telegram update parser accepts private text and does not map it to a SKYNET account
+2026-11-06T08:14:54.1807530Z ok 82 - Telegram update parser accepts private text and does not map it to a SKYNET account
+2026-11-06T08:14:54.1809576Z # Subtest: Telegram update parser rejects groups, non-text, malformed and oversized payloads
+2026-11-06T08:14:54.1810457Z ok 83 - Telegram update parser rejects groups, non-text, malformed and oversized payloads
+2026-11-06T08:14:54.1855078Z # tests 83
+2026-11-06T08:14:54.1856633Z # pass 83
+2026-11-06T08:14:54.1857278Z # fail 0
+2026-11-06T08:17:01.2858533Z {"status":"ready","storage":"postgresql"}{"checks":615,"failed":0,"load":{"requests":200,"concurrency":10,"durationMs":314,"p50Ms":13,"p95Ms":27,"p99Ms":46},"externalApiCalls":0}
+2026-11-06T08:17:01.3634474Z echo 'Backup/restore fingerprints match for 10 tables; DB outage returned 503; reconnection succeeded.'
+2026-11-06T08:17:05.5336718Z {"status":"ready","storage":"postgresql"}{"status":"ready","storage":"postgresql"}Backup/restore fingerprints match for 10 tables; DB outage returned 503; reconnection succeeded.
+
+Router:
+2026-11-06T08:13:52.2279510Z ok 1 - simple Auto task selects Flash regardless of input order
+2026-11-06T08:13:52.2495863Z ok 2 - complex Auto task selects stronger configured model
+2026-11-06T08:13:52.2525314Z ok 3 - analysis mode selects stronger model
+2026-11-06T08:13:52.2538826Z ok 4 - manual model choice is respected
+2026-11-06T08:13:52.2550407Z ok 5 - single available model works
+2026-11-06T08:13:52.2563104Z ok 6 - risk keywords override economy classification
+2026-11-06T08:13:52.2577022Z ok 7 - unknown manually requested model is rejected
+2026-11-06T08:13:52.2587780Z ok 8 - Auto rejects empty available model list
+2026-11-06T08:13:52.2595686Z ok 9 - Auto rejects list containing only pseudo Auto model
+2026-11-06T08:13:52.2603606Z ok 10 - choose returns undefined for an unknown model
+2026-11-06T08:13:52.2610261Z ok 11 - choose ignores pseudo Auto model
+2026-11-06T08:13:52.2617539Z ok 12 - choose returns exact available model
+2026-11-06T08:13:52.2624586Z # tests 12
+2026-11-06T08:13:52.2626342Z # pass 12
+2026-11-06T08:13:52.2627216Z # fail 0
+

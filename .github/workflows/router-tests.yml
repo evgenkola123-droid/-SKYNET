@@ -1,0 +1,94 @@
+name: Smart AI Router tests
+on:
+  push:
+  pull_request:
+jobs:
+  router-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run router unit tests
+        run: node --experimental-strip-types --test scripts/router.test.mjs
+  project-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: skynet_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d skynet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/skynet_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and build
+        run: pnpm run build:amvera
+      - name: Runtime and PostgreSQL integration tests
+        run: pnpm run test
+      - name: Build actual Docker runtime
+        if: github.event_name == 'push'
+        run: docker build -t skynet-ci .
+      - name: Migrate isolated CI database and run container acceptance
+        if: github.event_name == 'push'
+        run: |
+          docker run --rm --network host -e DATABASE_URL="$TEST_DATABASE_URL" skynet-ci node artifacts/api-server/dist/admin-cli.mjs migrate
+          docker run -d --name skynet-ci-app --network host -e DATABASE_URL="$TEST_DATABASE_URL" -e AUTH_MODE=accounts -e REGISTRATION_OPEN=true -e TELEGRAM_WEBHOOK_SECRET=ci-fixture-webhook-secret -e TELEGRAM_BOT_USERNAME=skynet_ci_bot skynet-ci
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:3000/api/ready; then break; fi; sleep 1; done
+          node scripts/container-smoke.mjs
+          test "$(docker exec skynet-ci-app id -u)" != "0"
+      - name: Browser acceptance with mobile and desktop viewports
+        if: github.event_name == 'push'
+        run: |
+          export CHROME_BIN="$(command -v google-chrome)"
+          export BROWSER_RESULTS_DIR="$RUNNER_TEMP/skynet-browser"
+          node scripts/browser-acceptance.mjs
+      - name: PostgreSQL backup restore and network recovery
+        if: github.event_name == 'push'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc -f /tmp/skynet.dump skynet_test
+          docker exec "$PG_CONTAINER" createdb -U postgres skynet_restore
+          docker exec "$PG_CONTAINER" pg_restore -U postgres --exit-on-error -d skynet_restore /tmp/skynet.dump
+          for table in accounts workspaces sessions schema_migrations telegram_pairing telegram_links telegram_updates telegram_inbox telegram_outbox ai_test_permit; do
+            query="SELECT md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'empty')) FROM $table t"
+            before=$(docker exec "$PG_CONTAINER" psql -U postgres -d skynet_test -Atc "$query")
+            after=$(docker exec "$PG_CONTAINER" psql -U postgres -d skynet_restore -Atc "$query")
+            test "$before" = "$after" || exit 1
+          done
+          docker stop "$PG_CONTAINER"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/ready)" = "503"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)" = "200"
+          docker start "$PG_CONTAINER"
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:3000/api/ready; then break; fi; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/api/ready
+          echo 'Backup/restore fingerprints match for 10 tables; DB outage returned 503; reconnection succeeded.'
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && always()
+        with:
+          name: container-acceptance
+          path: /tmp/skynet-container-result.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && always()
+        with:
+          name: browser-acceptance
+          path: ${{ runner.temp }}/skynet-browser

@@ -16,7 +16,7 @@ export function createAuth(config: Config) {
       const token = cookie.split(';').map(x => x.trim()).find(x => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
       if (!token) return false;
       const [payload, signature, extra] = token.split('.');
-      if (!payload || !signature || extra || !/^[a-f0-9]{64}$/.test(signature)) return false;
+      if (!payload || payload.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(payload) || !signature || extra || !/^[a-f0-9]{64}$/.test(signature)) return false;
       if (!equal(Buffer.from(signature, 'hex'), Buffer.from(sign(payload), 'hex'))) return false;
       try { return Number(JSON.parse(Buffer.from(payload, 'base64url').toString()).expires) > Date.now(); } catch { return false; }
     },
