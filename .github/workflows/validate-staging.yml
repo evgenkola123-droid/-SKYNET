@@ -1,0 +1,74 @@
+# Manual only: does not use billable CI minutes until explicitly started in GitHub.
+name: Validate SKYNET-NEXUS 0.5.2 staging
+on:
+  workflow_dispatch:
+    inputs:
+      build_docker:
+        description: 'Also build the Docker image and smoke-test the staging startup'
+        type: boolean
+        default: true
+        required: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source SHA-256 before extraction
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Extract verified project
+        run: mkdir src && tar -xzf nexus-source.tar.gz -C src
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - name: Ensure supported Node patch version
+        run: node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if(major!==22||minor<21)process.exit(1)'
+      - name: Install system tools for document tests
+        run: sudo apt-get update && sudo apt-get install -y python3-venv poppler-utils antiword libreoffice-writer tesseract-ocr-eng tesseract-ocr-rus ffmpeg
+      - name: Install Python document dependencies
+        run: python3 -m venv .venv && .venv/bin/pip install -r src/requirements-documents.txt
+      - name: Install Node dependencies
+        working-directory: src
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck, lint, tests and production build
+        working-directory: src
+        env:
+          NEXUS_PYTHON: ${{ github.workspace }}/.venv/bin/python3
+        run: npm run verify
+      - name: Managed startup and persistence tests
+        working-directory: src
+        env:
+          NEXUS_PYTHON: ${{ github.workspace }}/.venv/bin/python3
+        run: npm run test:launch
+      - name: Docker build and smoke test
+        if: ${{ inputs.build_docker }}
+        run: |
+          set -euo pipefail
+          docker build -t nexus-stage-check:0.5.2 .
+          STORE="$(mktemp -d)"
+          sudo chown 1000:1000 "$STORE"
+          ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          ENC_KEY="$(openssl rand -hex 32)"
+          docker run -d --name nexus-smoke \
+            -e NEXUS_ADMIN_USER=stagingcheck \
+            -e "NEXUS_ADMIN_PASSWORD=$ADMIN_PASSWORD" \
+            -e "NEXUS_ENCRYPTION_KEY=$ENC_KEY" \
+            -e NEXUS_PUBLIC_URL=https://stage.example.invalid \
+            -e NEXUS_SAFE_START=true \
+            -e TELEGRAM_ENABLED=false \
+            -v "$STORE:/data" -p 127.0.0.1:18080:3000 \
+            nexus-stage-check:0.5.2 node --import tsx scripts/start-managed.ts --amvera
+          trap 'docker logs --tail 80 nexus-smoke || true; docker rm -f nexus-smoke >/dev/null 2>&1 || true; sudo rm -rf "$STORE"' EXIT
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -fsS -u "stagingcheck:$ADMIN_PASSWORD" http://127.0.0.1:18080/api/health -o /tmp/nexus-health.json; then ok=1; break; fi
+            sleep 2
+          done
+          test "$ok" -eq 1 || { echo 'Health check did not respond'; exit 1; }
+          node -e 'const d=require("/tmp/nexus-health.json"); if(d.status!=="ok" || d.version!=="0.5.2") process.exit(1)'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/health)" = 401
+          echo 'Docker smoke test: health 200 authenticated, health 401 anonymous'

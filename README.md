@@ -23,3 +23,6 @@ Amvera Docker: https://docs.amvera.ru/applications/configuration/docker.html
 
 ## CI and limits
 There is no automated GitHub Actions workflow on this staging branch to avoid triggering unapproved hosted CI usage. The GitHub staging commit proves file transfer, **not** successful Amvera deployment, application startup, or live provider connectivity. Secrets must be inserted only in the Amvera settings, never in the repository.
+
+## Optional manual verification from an iPhone
+A `workflow_dispatch`-only GitHub Actions job lives at `.github/workflows/validate-staging.yml`. It verifies the archive checksum, installs dependencies, runs typecheck/lint/unit tests, performs a production build and managed-launch tests, then optionally builds and smoke-tests the Docker container. It **does not run on push** and has **not been executed**. A manual run can consume GitHub Actions minutes, so initiate it only after approving its usage. It cannot substitute for an Amvera staging test.
