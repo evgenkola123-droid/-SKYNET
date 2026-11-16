@@ -1,8 +1,8 @@
 # Private staging build. Unpack the official NEXUS 0.5.2 sources from the supplied archive.
 FROM alpine:3.20 AS sources
 WORKDIR /source
-COPY nexus-source.tar.gz /tmp/nexus-source.tar.gz
-RUN tar -xzf /tmp/nexus-source.tar.gz -C /source && test -s /source/package-lock.json && test -s /source/Dockerfile
+COPY nexus-source.tar.gz SHA256SUMS.txt /tmp/
+RUN cd /tmp && sha256sum -c SHA256SUMS.txt && tar -xzf nexus-source.tar.gz -C /source && test -s /source/package-lock.json && test -s /source/Dockerfile
 
 FROM node:22-bookworm-slim AS base
 WORKDIR /app
@@ -25,7 +25,7 @@ FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM base AS runner
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 DATABASE_URL=file:/app/db/custom.db NEXUS_DATA_DIR=/app/db
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 DATABASE_URL=file:/data/nexus/custom.db NEXUS_DATA_DIR=/data/nexus NEXUS_SAFE_START=true TELEGRAM_ENABLED=false
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=node:node /app/.next/standalone ./
@@ -36,9 +36,8 @@ COPY --from=builder --chown=node:node /app/scripts ./scripts
 COPY --from=builder --chown=node:node /app/src/lib ./src/lib
 COPY --from=builder --chown=node:node /app/tsconfig.json /app/package.json ./
 COPY --from=sources --chown=node:node /source/docker-entrypoint.sh ./
-RUN chmod +x docker-entrypoint.sh && mkdir -p /app/db /app/.next/cache /data/nexus && chown -R node:node /app/db /app/.next/cache /data
+RUN chmod +x docker-entrypoint.sh && mkdir -p /app/.next/cache /data/nexus && chown -R node:node /app/.next/cache /data
 USER node
-VOLUME ["/app/db"]
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 CMD ["node", "scripts/healthcheck.mjs"]
 ENTRYPOINT ["./docker-entrypoint.sh"]
