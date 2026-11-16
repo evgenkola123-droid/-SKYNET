@@ -1,9 +1,10 @@
+# Run exactly one replica: web and the optional Telegram worker share one SQLite volume.
 meta:
   environment: docker
-  toolchain:
-    name: docker
 build:
   dockerfile: Dockerfile
 run:
-  containerPort: 3000
+  command: /app/docker-entrypoint.sh
+  args: node --import tsx scripts/start-managed.ts --amvera
   persistenceMount: /data
+  containerPort: 3000
