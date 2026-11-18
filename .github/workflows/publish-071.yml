@@ -1,0 +1,67 @@
+name: Publish and Verify SKYNET.AI 0.7.1
+
+on:
+  push:
+    branches:
+      - release/skynet-ai-0.7.1
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-and-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/skynet-ai-0.7.1
+          fetch-depth: 0
+
+      - name: Unpack and commit SKYNET.AI 0.7.1 release files
+        run: |
+          if [ -f "SHA256SUMS.txt" ] && sha256sum -c SHA256SUMS.txt >/dev/null 2>&1; then
+            echo "SKYNET.AI 0.7.1 files already present."
+            exit 0
+          fi
+          python3 -m venv /tmp/gdown-venv
+          /tmp/gdown-venv/bin/pip install -q gdown
+          /tmp/gdown-venv/bin/gdown 1O71bVKG_KZqlefkCvrnSS5Ul-O3L1RV3 -O /tmp/SKYNET.AI-0.7.1-READY.zip
+          echo "25b5902dc65e0388d040be017592a6f917e67064e84cf8c488b5197da2e1d535  /tmp/SKYNET.AI-0.7.1-READY.zip" | sha256sum -c -
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          unzip -q /tmp/SKYNET.AI-0.7.1-READY.zip -d .
+          find . -path './.git' -prune -o -type f -exec chmod 644 {} +
+          chmod 755 docker-entrypoint.sh fix-nested-layout.sh scripts/verify-docker.sh scripts/parse-document.py scripts/package-release.py
+          sha256sum -c SHA256SUMS.txt
+          git add -A
+          TREE_SHA=$(git write-tree)
+          echo "Verified Git Tree SHA: $TREE_SHA"
+          test "$TREE_SHA" = "69dbf9ff74486809c1ec5cea22087a7402a2d9cf"
+          git config user.name "evgenkola123-droid"
+          git config user.email "evgenkola123-droid@users.noreply.github.com"
+          git commit -m "release: SKYNET.AI 0.7.1 ready for Amvera deployment"
+          git push origin HEAD:release/skynet-ai-0.7.1
+
+      - name: Install system dependencies for document parser and OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libreoffice-calc libreoffice-impress libreoffice-writer poppler-utils python3 tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run full verification (typecheck, lint, test, build)
+        run: npm run verify
+
+      - name: Run Amvera launch and migration tests
+        run: npm run test:launch
+
+      - name: Build and verify Docker container
+        run: bash scripts/verify-docker.sh
